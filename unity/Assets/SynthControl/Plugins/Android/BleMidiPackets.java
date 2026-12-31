@@ -47,7 +47,17 @@ public final class BleMidiPackets {
         return (Integer) device.getClass().getMethod("getBufferSize").invoke(device);
     }
 
-    private static Object find(Object plugin, String deviceId) throws Exception {
+    /** The value of the first field of this type, whatever its name. */
+    static Object fieldOf(Object owner, Class<?> type) throws Exception {
+        for (Field f : owner.getClass().getDeclaredFields()) {
+            if (f.getType() != type) continue;
+            f.setAccessible(true);
+            return f.get(owner);
+        }
+        return null;
+    }
+
+    static Object find(Object plugin, String deviceId) throws Exception {
         for (Field f : plugin.getClass().getDeclaredFields()) {
             if (!Map.class.isAssignableFrom(f.getType())) continue;
             f.setAccessible(true);
@@ -55,7 +65,7 @@ public final class BleMidiPackets {
             Object value = map == null ? null : map.get(deviceId);
             if (value == null) continue;
             for (Class<?> c = value.getClass(); c != null; c = c.getSuperclass())
-                if (c.getName().endsWith(".MidiOutputDevice")) return value;
+                if (c.getName().endsWith("MidiOutputDevice")) return value;
         }
         return null;
     }

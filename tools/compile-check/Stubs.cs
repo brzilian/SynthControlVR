@@ -6,7 +6,7 @@ namespace UnityEngine {
   public class Component : Object { public GameObject gameObject; public Transform transform; }
   public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
   public class MonoBehaviour : Behaviour { public void Invoke(string m, float t) { } public void CancelInvoke(string m) { } }
-  public class AndroidJavaObject : IDisposable { public void Dispose() { } public T CallStatic<T>(string n, params object[] a) => default; }
+  public class AndroidJavaObject : IDisposable { public void Dispose() { } public T CallStatic<T>(string n, params object[] a) => default; public void CallStatic(string n, params object[] a) { } public T GetStatic<T>(string n) => default; }
   public class AndroidJavaClass : AndroidJavaObject { public AndroidJavaClass(string n) { } }
   public class GameObject : Object { public GameObject(string n) { } public Transform transform; public GameObject gameObject; public T AddComponent<T>() where T : Component => default; public T GetComponent<T>() => default; public void SetActive(bool b) { } public static GameObject CreatePrimitive(PrimitiveType t) => null; }
   public enum PrimitiveType { Cube, Sphere }

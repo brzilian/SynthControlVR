@@ -17,7 +17,9 @@ namespace SynthControl.Midi
 
         readonly List<string> _outputs = new List<string>();
         readonly List<string> _inputs = new List<string>();
-        string _output, _noteOn;
+        string _output, _noteOn, _senderFor;
+        AndroidJavaClass _sender;
+        const string JavaPackage = "net.olivetreedesign.synthcontrol.";
 
         public event Action<byte[]> Received;
         public event Action<string> Log;
@@ -39,7 +41,11 @@ namespace SynthControl.Midi
             });
         }
 
-        void OnDestroy() => MidiManager.Instance.TerminateMidi();
+        void OnDestroy()
+        {
+            CloseSender(null);
+            MidiManager.Instance.TerminateMidi();
+        }
 
         /// <summary>On the Quest this opens the system's own list of nearby devices.</summary>
         public void FindBluetooth()
@@ -63,7 +69,7 @@ namespace SynthControl.Midi
 
         public void Send(byte[] message)
         {
-            if (_output != null) MidiManager.Instance.SendMidiSystemExclusive(_output, 0, message);
+            if (_output != null && !SentDirectly(message)) MidiManager.Instance.SendMidiSystemExclusive(_output, 0, message);
         }
 
         /// <summary>One short note on channel 1. If you hear it, messages do get out.</summary>
@@ -73,35 +79,63 @@ namespace SynthControl.Midi
             CancelInvoke(nameof(EndNote));
             EndNote();
             _noteOn = _output;
-            MidiManager.Instance.SendMidiNoteOn(_noteOn, 0, 0, 60, 100);
+            if (!SentDirectly(0x90, 60, 100)) MidiManager.Instance.SendMidiNoteOn(_noteOn, 0, 0, 60, 100);
             Invoke(nameof(EndNote), 0.6f);
             Log?.Invoke("Played middle C to " + OutputName + ".");
         }
 
         void EndNote()
         {
-            if (_noteOn != null) MidiManager.Instance.SendMidiNoteOff(_noteOn, 0, 0, 60, 0);
+            if (_noteOn != null && !SentDirectly(0x80, 60, 0)) MidiManager.Instance.SendMidiNoteOff(_noteOn, 0, 0, 60, 0);
             _noteOn = null;
         }
 
-        // See BleMidiPackets.java. 20 bytes always fits; it only costs a little speed.
-        void LimitPackets(string id)
+        // Bluetooth goes out over our own connection, because on the Quest nothing the plugin sends
+        // comes out: see BleMidiSender.java. The plugin still finds the device and receives from it.
+        void OpenSender(string id)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
             const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
-            string result = "plugin not found";
             try
             {
                 var plugins = typeof(MidiManager).GetField("midiPlugins", hidden)?.GetValue(MidiManager.Instance) as IEnumerable;
-                if (plugins != null)
-                    foreach (var p in plugins)
-                        if (p.GetType().GetField("bleMidiPlugin", hidden)?.GetValue(p) is AndroidJavaObject ble)
-                            using (var fix = new AndroidJavaClass("net.olivetreedesign.synthcontrol.BleMidiPackets"))
-                                result = fix.CallStatic<string>("limit", ble, id, 20);
+                if (plugins == null) { Log?.Invoke("Bluetooth: the plugin has changed, so our own sender can't start."); return; }
+                foreach (var p in plugins)
+                {
+                    if (!(p.GetType().GetField("bleMidiPlugin", hidden)?.GetValue(p) is AndroidJavaObject ble)) continue;
+                    using (var packets = new AndroidJavaClass(JavaPackage + "BleMidiPackets"))
+                    {
+                        string result = packets.CallStatic<string>("limit", ble, id, 20);
+                        if (result == "not a Bluetooth output") continue;
+                        Log?.Invoke("Bluetooth packet size: " + result + ".");
+                    }
+                    if (_sender == null) _sender = new AndroidJavaClass(JavaPackage + "BleMidiSender");
+                    using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+                    using (var activity = unity.GetStatic<AndroidJavaObject>("currentActivity"))
+                        _sender.CallStatic("open", ble, id, activity);
+                    _senderFor = id;
+                }
             }
-            catch (Exception e) { result = "failed: " + e.Message; }
-            Log?.Invoke("Bluetooth packet size: " + result + ".");
+            catch (Exception e) { Log?.Invoke("Bluetooth sender failed: " + e.Message); }
 #endif
+        }
+
+        void CloseSender(string id)
+        {
+            if (_senderFor == null || (id != null && id != _senderFor)) return;
+            _senderFor = null;
+            _sender?.CallStatic("close");
+        }
+
+        // True when our own connection took the message.
+        bool SentDirectly(params byte[] message) =>
+            _senderFor != null && _output == _senderFor && _sender.CallStatic<bool>("send", (object)Array.ConvertAll(message, b => unchecked((sbyte)b)));
+
+        void Update()
+        {
+            if (_senderFor == null) return;
+            for (string line = _sender.CallStatic<string>("poll"); !string.IsNullOrEmpty(line); line = _sender.CallStatic<string>("poll"))
+                Log?.Invoke("Bluetooth: " + line + ".");
         }
 
         void Use(string id)
@@ -140,13 +174,14 @@ namespace SynthControl.Midi
         {
             if (!_outputs.Contains(deviceId)) _outputs.Add(deviceId);
             Log?.Invoke("Output: " + NameOf(deviceId));
-            LimitPackets(deviceId);
+            OpenSender(deviceId);
             if (_output == null || (IsPreferred(deviceId) && !IsPreferred(_output))) Use(deviceId);
         }
 
         public void OnMidiOutputDeviceDetached(string deviceId)
         {
             _outputs.Remove(deviceId);
+            CloseSender(deviceId);
             Log?.Invoke("Output gone.");
             if (_output != deviceId) return;
             _output = null;

@@ -1,0 +1,1 @@
+package android.bluetooth; public class BluetoothDevice { public static final int TRANSPORT_LE = 2; public BluetoothGatt next; public BluetoothGatt connectGatt(android.content.Context c, boolean auto, BluetoothGattCallback cb, int t) { next.callback = cb; return next; } }

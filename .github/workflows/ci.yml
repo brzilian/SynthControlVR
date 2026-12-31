@@ -10,3 +10,5 @@ jobs:
       - run: dotnet run --project tools/core-check
       - run: dotnet build tools/compile-check
       - run: dotnet build tools/compile-check --no-incremental -p:Device=true
+      - run: mkdir -p /tmp/ble && javac -d /tmp/ble $(find tools/ble-check unity/Assets/SynthControl/Plugins/Android -name '*.java')
+      - run: java -cp /tmp/ble net.olivetreedesign.synthcontrol.Check

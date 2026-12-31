@@ -1,0 +1,1 @@
+package android.bluetooth; public class BluetoothGattCharacteristic { public static final int PROPERTY_WRITE_NO_RESPONSE = 4, WRITE_TYPE_NO_RESPONSE = 1, WRITE_TYPE_DEFAULT = 2; public int properties = 22; public int getProperties() { return properties; } public void setWriteType(int t) { } public boolean setValue(byte[] b) { return true; } }

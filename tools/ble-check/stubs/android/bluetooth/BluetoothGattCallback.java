@@ -1,0 +1,1 @@
+package android.bluetooth; public class BluetoothGattCallback { public void onConnectionStateChange(BluetoothGatt g, int s, int n) { } public void onServicesDiscovered(BluetoothGatt g, int s) { } public void onCharacteristicWrite(BluetoothGatt g, BluetoothGattCharacteristic c, int s) { } }

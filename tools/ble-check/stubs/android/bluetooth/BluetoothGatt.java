@@ -1,0 +1,4 @@
+package android.bluetooth;
+public class BluetoothGatt { public static final int GATT_SUCCESS = 0, CONNECTION_PRIORITY_HIGH = 1; public BluetoothGattCallback callback; public BluetoothDevice device; public int answer; public boolean busy; public final java.util.List<byte[]> wrote = new java.util.ArrayList<>();
+  public BluetoothDevice getDevice() { return device; } public boolean discoverServices() { return true; } public BluetoothGattService getService(java.util.UUID u) { return new BluetoothGattService(); } public boolean requestConnectionPriority(int p) { return true; } public void disconnect() { } public void close() { } public boolean writeCharacteristic(BluetoothGattCharacteristic c) { return true; }
+  public int writeCharacteristic(BluetoothGattCharacteristic c, byte[] d, int t) { if (busy) return 201; if (answer != 0) return answer; busy = true; wrote.add(d); return 0; } }
