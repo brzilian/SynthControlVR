@@ -2,7 +2,7 @@
 #pragma warning disable
 using System;
 namespace UnityEngine {
-  public class Object { public string name; public static void Destroy(Object o) { } public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
+  public class Object { public string name; public static void Destroy(Object o) { } public static T FindAnyObjectByType<T>() where T : Object => null; public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
   public class Component : Object { public GameObject gameObject; public Transform transform; }
   public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
   public class MonoBehaviour : Behaviour { public void Invoke(string m, float t) { } public void CancelInvoke(string m) { } }
@@ -31,7 +31,7 @@ namespace UnityEngine {
   public class GUILayoutOption { }
   public static class GUILayout { public static void BeginArea(Rect r) { } public static void EndArea() { } public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void EndHorizontal() { } public static void Label(string s, params GUILayoutOption[] o) { } public static bool Button(string s, params GUILayoutOption[] o) => false; public static GUILayoutOption Height(float h) => null; }
 }
-namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
+namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public class EditorWindow : UnityEngine.Object { public static T GetWindow<T>(string t) where T : EditorWindow => null; public void Repaint() { } } public class MenuItem : System.Attribute { public MenuItem(string s) { } } public static class EditorApplication { public static bool isPlaying, isPaused; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
 namespace TMPro { public enum TextAlignmentOptions { Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
 namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); bool GetPointerPose(out UnityEngine.Pose pose); bool GetIndexFingerIsPinching(); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } public bool GetPointerPose(out UnityEngine.Pose p) { p = default; return false; } public bool GetIndexFingerIsPinching() => false; } }
 namespace Oculus.Interaction.Locomotion { public class FirstPersonLocomotor : UnityEngine.MonoBehaviour { } }

@@ -58,7 +58,8 @@ its `unity` folder, so there are no scripts to copy.
 This checks the cables and the SY55 before Bluetooth comes into it.
 
 1. Connect the U6MIDI Pro to the Mac, and the SY55 to it. Close other music software.
-2. Press **Play**. Buttons and a log show at the top left of the Game view.
+2. Open **Window > SynthControl > Connection Test** and press **Play** in it. The buttons and the log show in that
+   window. The Game view may stay black: Unity can't start a headset on a Mac.
 3. If it isn't sending to the U6MIDI Pro port the SY55 is on, press **Next port**.
 4. Press **Find SY55**. It shows the voice's name. This can take up to half a minute if the device number isn't 1.
 5. Hold a key and press **Cutoff -** and **Cutoff +**. You should hear it. If the log says a filter is

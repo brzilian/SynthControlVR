@@ -290,6 +290,14 @@ namespace SynthControl.Test
         void OnGUI()
         {
             GUILayout.BeginArea(new Rect(10, 10, 620, 460));
+            DrawControls();
+            GUILayout.EndArea();
+        }
+
+        /// <summary>The same buttons for the mouse. Also used by the Connection Test window.</summary>
+        public void DrawControls()
+        {
+            if (_session == null) return; // not started yet
             GUILayout.Label(StatusLine);
             for (int row = 0; row * Columns < _buttons.Count; row++)
             {
@@ -302,7 +310,6 @@ namespace SynthControl.Test
                 GUILayout.EndHorizontal();
             }
             GUILayout.Label(string.Join("\n", _lines));
-            GUILayout.EndArea();
         }
 #endif
     }

@@ -8,4 +8,5 @@
     <DefineConstants Condition="'$(Device)' != 'true'">UNITY_EDITOR</DefineConstants>
   </PropertyGroup>
   <ItemGroup><Compile Include="Stubs.cs" /><Compile Include="../../unity/Assets/SynthControl/Scripts/**/*.cs" /></ItemGroup>
+  <ItemGroup Condition="'$(Device)' != 'true'"><Compile Include="../../unity/Assets/SynthControl/Editor/*.cs" /></ItemGroup>
 </Project>
