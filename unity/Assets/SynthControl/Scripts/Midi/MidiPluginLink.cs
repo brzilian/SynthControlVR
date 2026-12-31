@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using jp.kshoji.unity.midi;
+using SynthControl.Core;
 using UnityEngine;
 
 namespace SynthControl.Midi
@@ -19,6 +20,7 @@ namespace SynthControl.Midi
         readonly List<string> _inputs = new List<string>();
         string _output, _noteOn, _senderFor;
         AndroidJavaClass _sender;
+        BlePacketReader _reader;
         const string JavaPackage = "net.olivetreedesign.synthcontrol.";
 
         public event Action<byte[]> Received;
@@ -94,7 +96,7 @@ namespace SynthControl.Midi
         }
 
         // Bluetooth goes out over our own connection, because on the Quest nothing the plugin sends
-        // comes out: see BleMidiSender.java. The plugin still finds the device and receives from it.
+        // comes out: see BleMidiSender.java. We receive over it too. The plugin still finds the device.
         void OpenSender(string id)
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
@@ -117,6 +119,7 @@ namespace SynthControl.Midi
                     using (var activity = unity.GetStatic<AndroidJavaObject>("currentActivity"))
                         _sender.CallStatic("open", ble, id, activity);
                     _senderFor = id;
+                    _reader = new BlePacketReader();
                 }
             }
             catch (Exception e) { Log?.Invoke("Bluetooth sender failed: " + e.Message); }
@@ -139,7 +142,19 @@ namespace SynthControl.Midi
             if (_senderFor == null) return;
             for (string line = _sender.CallStatic<string>("poll"); !string.IsNullOrEmpty(line); line = _sender.CallStatic<string>("poll"))
                 Log?.Invoke("Bluetooth: " + line + ".");
+            var came = _sender.CallStatic<sbyte[]>("receive");
+            for (int i = 0; came != null && i + 2 <= came.Length; )
+            {
+                var packet = new byte[(byte)came[i] << 8 | (byte)came[i + 1]];
+                Buffer.BlockCopy(came, i + 2, packet, 0, packet.Length);
+                i += 2 + packet.Length;
+                var midi = _reader.Read(packet);
+                if (midi.Length > 0) Received?.Invoke(midi);
+            }
         }
+
+        // Our own connection hears the Bluetooth device too, and everything must arrive just once.
+        bool HeardDirectly(string id) => _senderFor != null && NameOf(id) == NameOf(_senderFor) && _sender.CallStatic<bool>("ready");
 
         void Use(string id)
         {
@@ -198,6 +213,9 @@ namespace SynthControl.Midi
             else OutputChanged?.Invoke();
         }
 
-        public void OnMidiSystemExclusive(string deviceId, int group, byte[] systemExclusive) => Received?.Invoke(systemExclusive);
+        public void OnMidiSystemExclusive(string deviceId, int group, byte[] systemExclusive)
+        {
+            if (!HeardDirectly(deviceId)) Received?.Invoke(systemExclusive);
+        }
     }
 }

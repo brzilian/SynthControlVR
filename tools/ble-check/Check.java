@@ -31,6 +31,8 @@ public class Check {
     check("all sent, in order", ours.wrote.size() == 3 && Arrays.equals(unpack(ours.wrote.subList(0, 2)), request) && ours.wrote.get(2)[2] == (byte) 0x90); log();
     ours.busy = false; BleMidiSender.send(note); Thread.sleep(550); check("notices when Android never answers", log().contains("no answer"));
     ours.busy = false; ours.answer = 133; BleMidiSender.send(note); check("reports a refusal", log().contains("error 133"));
+    ours.callback.onCharacteristicChanged(ours, null, new byte[] { 1, 2, 3 }); ours.callback.onCharacteristicChanged(ours, null, new byte[] { 4 });
+    check("hands over what came in, once", Arrays.equals(BleMidiSender.receive(), new byte[] { 0, 3, 1, 2, 3, 0, 1, 4 }) && BleMidiSender.receive().length == 0);
     ours.answer = 0; ours.busy = false; check("pairs when asked", BleMidiSender.pair() && !BleMidiSender.pair()); log();
     ours.device.bond = 12; l = log(); check("reads again once paired", l.contains("paired") && ours.reads == 2 && !BleMidiSender.ready());
     ours.callback.onCharacteristicRead(ours, null, 0); ours.callback.onDescriptorWrite(ours, null, 0); check("ready again after pairing", BleMidiSender.ready() && !BleMidiSender.pair());

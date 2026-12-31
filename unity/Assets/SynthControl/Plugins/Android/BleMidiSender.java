@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Sends Bluetooth MIDI over a connection of its own. The MIDI plugin still finds the device and
- * receives from it, but on the Quest 3 nothing it sends comes out, and it hides why. This keeps one
+ * Sends and receives Bluetooth MIDI over a connection of its own. The MIDI plugin still finds the
+ * device, but on the Quest 3 nothing it sends comes out, and it hides why. This keeps one
  * write under way at a time, waits for Android's answer, and puts every problem in a log.
  *
  * Before the first message it reads the MIDI channel and then switches notifications on, one after the
@@ -34,6 +34,7 @@ public final class BleMidiSender {
     private static BleMidiSender current;
 
     private final ArrayDeque<byte[]> queue = new ArrayDeque<>();
+    private final ArrayDeque<byte[]> received = new ArrayDeque<>();
     private BluetoothGatt gatt;
     private BluetoothGattCharacteristic midi;
     private int writeType;
@@ -102,6 +103,26 @@ public final class BleMidiSender {
         return true;
     }
 
+    /** Everything that came in since the last call, as whole packets, each after its length in two bytes. */
+    public static synchronized byte[] receive() {
+        if (current == null || current.received.isEmpty()) return new byte[0];
+        java.io.ByteArrayOutputStream all = new java.io.ByteArrayOutputStream();
+        for (byte[] p; (p = current.received.poll()) != null; ) {
+            all.write(p.length >> 8);
+            all.write(p.length);
+            all.write(p, 0, p.length);
+        }
+        return all.toByteArray();
+    }
+
+    private void keep(byte[] packet) {
+        synchronized (BleMidiSender.class) {
+            if (current != this || packet == null || packet.length == 0) return;
+            if (received.size() > 4000) { received.clear(); problem("too much waiting to be read, packets were dropped"); }
+            received.add(packet.clone());
+        }
+    }
+
     /** Call every frame: notices writes that never get an answer. Returns the next line for the log, or "". */
     public static synchronized String poll() {
         if (current != null) current.watch(System.currentTimeMillis());
@@ -155,6 +176,7 @@ public final class BleMidiSender {
             if (step == STEP_READ) {
                 if (!asked) asked = gatt.readCharacteristic(found);
             } else if (!asked) {
+                if (!gatt.setCharacteristicNotification(found, true)) log("Android refused to pass on what comes in");
                 BluetoothGattDescriptor d = found.getDescriptor(NOTIFY);
                 if (d == null) { log("no notifications on this device"); begin(); return; }
                 if (Build.VERSION.SDK_INT >= 33) asked = gatt.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
@@ -266,6 +288,17 @@ public final class BleMidiSender {
                 log(status == 0 ? "first read ok" : "first read refused, status " + status);
                 next(STEP_NOTIFY);
             }
+        }
+
+        @Override
+        public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c, byte[] value) {
+            keep(value); // Android 13 and later
+        }
+
+        @Override
+        @SuppressWarnings("deprecation")
+        public void onCharacteristicChanged(BluetoothGatt g, BluetoothGattCharacteristic c) {
+            if (Build.VERSION.SDK_INT < 33) keep(c.getValue());
         }
 
         @Override

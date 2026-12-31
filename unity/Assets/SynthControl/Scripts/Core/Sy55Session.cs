@@ -24,6 +24,7 @@ namespace SynthControl.Core
         Sy55Voice _answer;
         VoiceProblem _problem;
         bool _broken;
+        int _cameIn; // bytes
         bool _agreed; // the last read back matched
 
         public Sy55Session(Action<byte[]> send)
@@ -52,7 +53,11 @@ namespace SynthControl.Core
         public double MedianMs { get; private set; }
         public double SlowestMs { get; private set; }
 
-        public void Receive(byte[] bytes) => _in.Feed(bytes);
+        public void Receive(byte[] bytes)
+        {
+            _cameIn += bytes.Length;
+            _in.Feed(bytes);
+        }
 
         public void Tick(double now)
         {
@@ -129,6 +134,7 @@ namespace SynthControl.Core
             _answer = null;
             _problem = VoiceProblem.None;
             _broken = false;
+            _cameIn = 0;
             _in.Reset();
             double asked = _now;
             _send(Sy55Voice.Request(device, memory));
@@ -276,8 +282,14 @@ namespace SynthControl.Core
                     first ??= _answer;
                     if (_answer.DifferenceFrom(first) != 0) changed++;
                 }
-                else if (_broken || _problem != VoiceProblem.None) BadData++;
-                else NoAnswer++;
+                else
+                {
+                    if (_broken || _problem != VoiceProblem.None) BadData++;
+                    else NoAnswer++;
+                    // Nothing at all: the request got lost. Some of it: the answer did.
+                    if (BadData + NoAnswer <= 20)
+                        Say("Read " + (i + 1) + ": " + WhyNot + ", " + _cameIn + " of " + (first == null ? "?" : first.ToEditBuffer(0).Length.ToString()) + " bytes came in.");
+                }
                 yield return Pause(BetweenReads);
             }
             if (_times.Count > 0)

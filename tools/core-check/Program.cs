@@ -50,6 +50,41 @@ class FakeSy55
 static class Program
 {
     static int _failed;
+    // Cuts messages into packets as other devices may do it: any size, any time stamp, with or without
+    // one before the F7, with clock in the middle and notes in between.
+    static bool BluetoothPackets()
+    {
+        var random = new Random(5);
+        for (int round = 0; round < 4000; round++)
+        {
+            var message = new byte[random.Next(3, 600)];
+            for (int i = 0; i < message.Length; i++) message[i] = (byte)random.Next(128);
+            message[0] = 0xF0; message[^1] = 0xF7;
+            int size = random.Next(5, 200); bool stamped = random.Next(2) == 0;
+            byte Stamp() => (byte)(0x80 | random.Next(4) switch { 0 => 0x77, 1 => 0x70, _ => random.Next(128) });
+            var reader = new BlePacketReader(); var got = new List<byte[]>(); int broken = 0;
+            var whole = new SysExAssembler(); whole.Message += got.Add; whole.Broken += () => broken++;
+            var p = new List<byte>();
+            void Flush() { whole.Feed(reader.Read(p.ToArray())); p.Clear(); }
+            void Put(params byte[] bytes) { if (p.Count + bytes.Length > size) Flush(); if (p.Count == 0) p.Add(0x9A); p.AddRange(bytes); }
+            for (int twice = 0; twice < 2; twice++)
+            {
+                Put(Stamp(), 0x90, 60, 100);
+                foreach (byte b in message)
+                {
+                    if (random.Next(50) == 0 && b < 0x80) Put(Stamp(), 0xF8);
+                    if (b == 0xF7 && !stamped) { Put(b); Flush(); }
+                    else if (b >= 0x80) Put(Stamp(), b);
+                    else Put(b);
+                }
+                Put(Stamp(), 0x80, 60, 0); Put(Stamp(), 62, 0);
+            }
+            Flush();
+            if (broken > 0 || got.Count != 2 || !got[0].SequenceEqual(message) || !got[1].SequenceEqual(message)) return false;
+        }
+        return true;
+    }
+
     static void Check(string what, bool ok) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) _failed++; }
 
     static (Sy55Session s, List<string> log, Action run) Rig(FakeSy55 synth)
@@ -111,6 +146,7 @@ static class Program
         }
         {
             var p = new PressTracker();
+            Check("bluetooth packets: every sysex comes out whole", BluetoothPackets());
             Check("press: needs to come from the front", !p.Step(-0.01f, true) && !p.Step(0.02f, true) && !p.Step(0f, true) && p.Step(-0.007f, true));
             Check("press: once until lifted", !p.Step(-0.01f, true) && !p.Step(0.006f, true) && p.Step(-0.007f, true));
         }
