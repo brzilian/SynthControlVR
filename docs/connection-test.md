@@ -18,14 +18,15 @@ you haven't stored, store it first.
 Use Unity 6.7 and Meta XR SDK 210, as for LiveVR. The Unity project lives inside your copy of this repo, in
 its `unity` folder, so there are no scripts to copy.
 
-1. Get the repo, in a folder that iCloud doesn't sync:
+1. Get the repo. These paths are for a drive called `1Tb`; use your own folder, but not one that iCloud syncs:
 
    ```zsh
-   mkdir -p ~/Dev && cd ~/Dev
+   cd /Volumes/1Tb/UnityProjects
    git clone https://github.com/brzilian/SynthControlVR.git
    ```
 
-2. In Unity Hub, make a new project called `SynthTemp` in `~/Dev`, from the **Universal 3D** template. Hub can't
+2. In Unity Hub, make a new project called `SynthTemp` in
+   `/Volumes/1Tb/UnityProjects/SynthControlVR`, from the **Universal 3D** template. Hub can't
    make a project in a folder that already has files, so this one is moved in later.
 3. Install both packages in it, from **Package Manager > My Assets**:
    - **Meta XR All-in-One SDK**
@@ -34,10 +35,10 @@ its `unity` folder, so there are no scripts to copy.
 4. Quit Unity, then merge the project into the repo:
 
    ```zsh
-   ditto ~/Dev/SynthTemp ~/Dev/SynthControlVR/unity
+   cd /Volumes/1Tb/UnityProjects/SynthControlVR && ditto SynthTemp unity
    ```
 
-5. In Unity Hub, **Add > Add project from disk** and choose `~/Dev/SynthControlVR/unity`. Open that one from now
+5. In Unity Hub, **Add > Add project from disk** and choose the `unity` folder in `SynthControlVR`. Open that one from now
    on. Once it works, you can delete `SynthTemp`. Then do **steps 4 to 8 of part 5** and **steps 1 to 4 of
    part 6** in the [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with
    two differences: leave **Hand Tracking Frequency** on **Low**, not High, and ignore **Internet Access**.
@@ -47,7 +48,7 @@ its `unity` folder, so there are no scripts to copy.
 8. In the scene, **GameObject > Create Empty**, name it `Connection Test`, and add the **ConnectionTest**
    component. Its **Material** fills in by itself with `Lit`. Save the scene and add it in **File > Build Profiles**.
 
-**To get a new version:** `cd ~/Dev/SynthControlVR && git pull`, then click the Unity window. It compiles by itself.
+**To get a new version:** `cd /Volumes/1Tb/UnityProjects/SynthControlVR && git pull`, then click the Unity window. It compiles by itself.
 
 ## 3. On the Mac first, by USB
 

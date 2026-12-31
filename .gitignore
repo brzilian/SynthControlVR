@@ -26,3 +26,6 @@ tools/*/obj/
 *.apk
 *.aab
 *.keystore
+
+# The temporary project from the setup guide.
+/SynthTemp/
