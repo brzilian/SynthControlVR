@@ -1,0 +1,278 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+
+namespace SynthControl.Core
+{
+    /// <summary>
+    /// The connection test's logic, without Unity: finds the SY55, reads its voice, moves the
+    /// cutoff and checks the result. Call Tick every frame and Receive with every incoming sysex.
+    /// One job runs at a time. It only ever writes to the edit buffer.
+    /// </summary>
+    public sealed class Sy55Session
+    {
+        public const double ReadTimeout = 2.0, BetweenReads = 0.12, SendInterval = 1.0 / 30.0;
+        public const int SoakReads = 100;
+
+        readonly Action<byte[]> _send;
+        readonly SysExAssembler _in = new SysExAssembler();
+        readonly List<double> _times = new List<double>();
+        IEnumerator _job;
+        double _now;
+
+        // What came in since the last request.
+        Sy55Voice _answer;
+        VoiceProblem _problem;
+        bool _broken;
+
+        public Sy55Session(Action<byte[]> send)
+        {
+            _send = send;
+            _in.Message += OnMessage;
+            _in.Broken += () => _broken = true;
+        }
+
+        public event Action<string> Log;
+
+        /// <summary>The device number the SY55 answered on, 0 to 15, or -1.</summary>
+        public int Device { get; private set; } = -1;
+        /// <summary>The voice as it should now be on the synth.</summary>
+        public Sy55Voice Current { get; private set; }
+        /// <summary>The voice as it was at the last Read, for Restore.</summary>
+        public Sy55Voice Original { get; private set; }
+        public bool Busy => _job != null;
+        public string Doing { get; private set; } = "Ready";
+
+        public int Good { get; private set; }
+        public int BadData { get; private set; }
+        public int NoAnswer { get; private set; }
+        public double MedianMs { get; private set; }
+        public double SlowestMs { get; private set; }
+
+        public void Receive(byte[] bytes) => _in.Feed(bytes);
+
+        public void Tick(double now)
+        {
+            _now = now;
+            if (_job != null && !_job.MoveNext())
+            {
+                _job = null;
+                Doing = "Ready";
+            }
+        }
+
+        public void Stop()
+        {
+            if (_job == null) return;
+            _job = null;
+            Doing = "Ready";
+            Say("Stopped.");
+        }
+
+        /// <summary>Another port or a new connection: whatever was known may no longer be true.</summary>
+        public void Forget()
+        {
+            _job = null;
+            Doing = "Ready";
+            Device = -1;
+            Current = Original = null;
+            _in.Reset();
+        }
+
+        public void FindSynth() => Run("Finding the SY55", Find());
+        public void Read() => Run("Reading the voice", ReadOnce());
+        public void Nudge(int by) => Run("Moving the cutoff", NudgeCutoff(by));
+        public void Sweep() => Run("Sweeping the cutoff", SweepCutoff());
+        public void Restore() => Run("Restoring the voice", RestoreVoice());
+        public void Soak() => Run("Reading the voice " + SoakReads + " times", SoakTest());
+
+        void Run(string doing, IEnumerator job)
+        {
+            if (Busy) return;
+            Doing = doing;
+            _job = Flatten(job);
+        }
+
+        // Lets one job wait for another, as Unity's coroutines do.
+        static IEnumerator Flatten(IEnumerator job)
+        {
+            var stack = new Stack<IEnumerator>();
+            stack.Push(job);
+            while (stack.Count > 0)
+            {
+                if (!stack.Peek().MoveNext()) stack.Pop();
+                else if (stack.Peek().Current is IEnumerator inner) stack.Push(inner);
+                else yield return null;
+            }
+        }
+
+        void Say(string line) => Log?.Invoke(line);
+
+        void OnMessage(byte[] m)
+        {
+            var problem = Sy55Voice.TryParse(m, out var voice);
+            if (problem == VoiceProblem.None) { _answer = voice; return; }
+            if (problem != VoiceProblem.NotAVoice) { _problem = problem; return; }
+            if (m.Length >= 5 && m[1] == 0x43 && (m[2] & 0xF0) == 0x10 && m[3] == 0x35)
+                Say(m[4] == 0x7F ? "The SY55 reported an error: " + Hex(m) : "The SY55 sent an edit of its own: " + Hex(m));
+            else
+                Say("Other sysex, " + m.Length + " bytes: " + Hex(m));
+        }
+
+        static string Hex(byte[] m) => BitConverter.ToString(m, 0, Math.Min(m.Length, 16)).Replace('-', ' ');
+
+        IEnumerator Ask(int device, byte memory, double timeout)
+        {
+            _answer = null;
+            _problem = VoiceProblem.None;
+            _broken = false;
+            _in.Reset();
+            double asked = _now;
+            _send(Sy55Voice.Request(device, memory));
+            while (_answer == null && _problem == VoiceProblem.None && !_broken && _now - asked < timeout) yield return null;
+            if (_answer != null) _times.Add((_now - asked) * 1000);
+        }
+
+        IEnumerator Pause(double seconds)
+        {
+            double until = _now + seconds;
+            while (_now < until) yield return null;
+        }
+
+        IEnumerator Find()
+        {
+            Device = -1;
+            foreach (byte memory in new[] { Sy55Voice.EditBuffer, Sy55Voice.Internal })
+            {
+                for (int d = 0; d < 16; d++)
+                {
+                    yield return Ask(d, memory, 0.8);
+                    if (_answer == null && _problem == VoiceProblem.None && !_broken) continue;
+                    if (_answer == null)
+                    {
+                        Say("Something answered on device number " + (d + 1) + ", but the data was damaged. Try again.");
+                        yield break;
+                    }
+                    Device = d;
+                    Say("SY55 found on device number " + (d + 1) + ".");
+                    if (memory == Sy55Voice.Internal)
+                    {
+                        Say("It answers for stored voices but not for the edit buffer. Please report this: it changes the design.");
+                        Device = -1;
+                    }
+                    else TakeAnswer();
+                    yield break;
+                }
+            }
+            Say("No answer. Check: both MIDI cables, the SY55's Device Number isn't off, and the right port is chosen.");
+        }
+
+        void TakeAnswer()
+        {
+            Original = _answer;
+            Current = _answer.Copy();
+            string kind = Current.Elements == 0 ? "drum voice, no filters: choose another one" : Current.Elements + (Current.Elements == 1 ? " element" : " elements");
+            Say("Voice: " + Current.Name + " (" + kind + ")");
+            for (int e = 0; e < Current.Elements; e++)
+                Say("  E" + (e + 1) + " filter 1 cutoff " + Current.Cutoff(e, 0) + (Current.FilterIsOn(e, 0) ? "" : " (filter is THRU, so you won't hear it)"));
+        }
+
+        bool Ready(bool needsFilters)
+        {
+            if (Device < 0) { Say("Press Find SY55 first."); return false; }
+            if (needsFilters && (Current == null || Current.Elements == 0)) { Say("Choose a normal voice on the SY55 and press Read."); return false; }
+            return true;
+        }
+
+        string WhyNot => _broken ? "a message was cut off" : _problem == VoiceProblem.None ? "no answer" : _problem == VoiceProblem.BadChecksum ? "bad checksum" : "wrong length";
+
+        IEnumerator ReadOnce()
+        {
+            if (!Ready(false)) yield break;
+            yield return Ask(Device, Sy55Voice.EditBuffer, ReadTimeout);
+            if (_answer == null) Say("Read failed: " + WhyNot + ".");
+            else TakeAnswer();
+        }
+
+        IEnumerator NudgeCutoff(int by)
+        {
+            if (!Ready(true)) yield break;
+            var values = new List<string>();
+            for (int e = 0; e < Current.Elements; e++)
+            {
+                _send(Current.SetCutoff(Device, e, 0, Current.Cutoff(e, 0) + by));
+                values.Add(Current.Cutoff(e, 0).ToString());
+            }
+            Say("Cutoff now " + string.Join(", ", values) + ".");
+        }
+
+        IEnumerator SweepCutoff()
+        {
+            if (!Ready(true)) yield break;
+            int n = Current.Elements, sent = 0;
+            var before = new int[n];
+            for (int e = 0; e < n; e++) before[e] = Current.Cutoff(e, 0);
+            for (int step = 0; step <= 128; step++)
+            {
+                int value = step <= 64 ? 127 - step * 2 : (step - 64) * 2 - 1;
+                for (int e = 0; e < n; e++, sent++) _send(Current.SetCutoff(Device, e, 0, value));
+                yield return Pause(SendInterval);
+            }
+            // Stop on values that nothing else would leave there, and see if the synth agrees.
+            for (int e = 0; e < n; e++, sent++) _send(Current.SetCutoff(Device, e, 0, 61 + e * 7));
+            yield return Pause(0.3);
+            yield return Compare(sent + " changes sent");
+            for (int e = 0; e < n; e++) _send(Current.SetCutoff(Device, e, 0, before[e]));
+        }
+
+        IEnumerator Compare(string what)
+        {
+            yield return Ask(Device, Sy55Voice.EditBuffer, ReadTimeout);
+            if (_answer == null) { Say(what + ", but reading back failed: " + WhyNot + "."); yield break; }
+            int off = _answer.DifferenceFrom(Current);
+            Say(off == 0 ? what + ". Read back: the SY55 agrees." : what + ". Read back: " + (off < 0 ? "a different voice" : off + " bytes differ") + ".");
+        }
+
+        IEnumerator RestoreVoice()
+        {
+            if (!Ready(false)) yield break;
+            if (Original == null) { Say("Nothing to restore yet."); yield break; }
+            Current = Original.Copy();
+            _send(Current.ToEditBuffer(Device));
+            yield return Pause(0.5);
+            yield return Compare("Whole voice sent");
+        }
+
+        IEnumerator SoakTest()
+        {
+            if (!Ready(false)) yield break;
+            Good = BadData = NoAnswer = 0;
+            _times.Clear();
+            Sy55Voice first = null;
+            int changed = 0;
+            for (int i = 0; i < SoakReads; i++)
+            {
+                Doing = "Read " + (i + 1) + " of " + SoakReads;
+                yield return Ask(Device, Sy55Voice.EditBuffer, ReadTimeout);
+                if (_answer != null)
+                {
+                    Good++;
+                    first ??= _answer;
+                    if (_answer.DifferenceFrom(first) != 0) changed++;
+                }
+                else if (_broken || _problem != VoiceProblem.None) BadData++;
+                else NoAnswer++;
+                yield return Pause(BetweenReads);
+            }
+            if (_times.Count > 0)
+            {
+                _times.Sort();
+                MedianMs = _times[_times.Count / 2];
+                SlowestMs = _times[_times.Count - 1];
+            }
+            Say((Good == SoakReads && changed == 0 ? "PASS" : "NOT YET") + ": " + Good + " good, " + BadData + " damaged, " + NoAnswer + " unanswered, "
+                + changed + " different. Median " + MedianMs.ToString("0") + " ms, slowest " + SlowestMs.ToString("0") + " ms.");
+            if (first != null && first.Elements != 4) Say("That was a " + (first.Elements == 0 ? "drum" : first.Elements + "-element") + " voice. The gate needs one with 4 elements.");
+        }
+    }
+}

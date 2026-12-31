@@ -1,0 +1,42 @@
+// Signatures only; nothing here runs. The MIDI plugin's are from its public documentation and interface files.
+#pragma warning disable
+using System;
+namespace UnityEngine {
+  public class Object { public string name; public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
+  public class Component : Object { public GameObject gameObject; public Transform transform; }
+  public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
+  public class MonoBehaviour : Behaviour { }
+  public class GameObject : Object { public GameObject(string n) { } public Transform transform; public T AddComponent<T>() where T : Component => default; public T GetComponent<T>() => default; public void SetActive(bool b) { } public static GameObject CreatePrimitive(PrimitiveType t) => null; }
+  public enum PrimitiveType { Cube }
+  public class Transform : Component { public Vector3 position, localPosition, localScale, forward; public void SetParent(Transform p, bool w) { } public Vector3 InverseTransformPoint(Vector3 p) => p; public void SetPositionAndRotation(Vector3 p, Quaternion q) { } }
+  public class RectTransform : Transform { public Vector2 sizeDelta; }
+  public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }
+  public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 up; public float sqrMagnitude => 0; public Vector3 normalized => this; public static Vector3 ProjectOnPlane(Vector3 a, Vector3 b) => a; public static Vector3 operator +(Vector3 a, Vector3 b) => a; public static Vector3 operator -(Vector3 a, Vector3 b) => a; public static Vector3 operator *(Vector3 a, float b) => a; }
+  public struct Quaternion { public static Quaternion LookRotation(Vector3 f, Vector3 u) => default; }
+  public struct Pose { public Vector3 position; }
+  public struct Color { public Color(float r, float g, float b) { } public static Color gray; }
+  public struct Rect { public Rect(float x, float y, float w, float h) { } }
+  public static class Mathf { public static float Abs(float f) => f; }
+  public static class Time { public static float unscaledTime; public static double realtimeSinceStartupAsDouble; }
+  public static class Debug { public static void Log(object o) { } }
+  public static class Application { public static string persistentDataPath; public static bool isEditor; }
+  public class Camera : Behaviour { public static Camera main; }
+  public class Material : Object { }
+  public class MaterialPropertyBlock { public void SetColor(string n, Color c) { } }
+  public class Renderer : Component { public Material sharedMaterial; public void GetPropertyBlock(MaterialPropertyBlock b) { } public void SetPropertyBlock(MaterialPropertyBlock b) { } }
+  public class TooltipAttribute : Attribute { public TooltipAttribute(string s) { } }
+  public class GUILayoutOption { }
+  public static class GUILayout { public static void BeginArea(Rect r) { } public static void EndArea() { } public static void BeginHorizontal(params GUILayoutOption[] o) { } public static void EndHorizontal() { } public static void Label(string s, params GUILayoutOption[] o) { } public static bool Button(string s, params GUILayoutOption[] o) => false; public static GUILayoutOption Height(float h) => null; }
+}
+namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
+namespace TMPro { public enum TextAlignmentOptions { Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
+namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } } }
+namespace jp.kshoji.unity.midi {
+  public interface IMidiDeviceEventHandler { void OnMidiInputDeviceAttached(string deviceId); void OnMidiOutputDeviceAttached(string deviceId); void OnMidiInputDeviceDetached(string deviceId); void OnMidiOutputDeviceDetached(string deviceId); }
+  public interface IMidiSystemExclusiveEventHandler { void OnMidiSystemExclusive(string deviceId, int group, byte[] systemExclusive); }
+  public class MidiManager : UnityEngine.MonoBehaviour { public static MidiManager Instance; public void RegisterEventHandleObject(UnityEngine.GameObject g) { } public void InitializeMidi(Action a) { } public void TerminateMidi() { } public string GetDeviceName(string id) => ""; public void SendMidiSystemExclusive(string id, int group, byte[] m) { }
+#if UNITY_ANDROID && !UNITY_EDITOR
+    public void StartScanBluetoothMidiDevices(int timeout) { }
+#endif
+  }
+}

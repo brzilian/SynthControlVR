@@ -1,0 +1,12 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - run: dotnet run --project tools/core-check
+      - run: dotnet build tools/compile-check
+      - run: dotnet build tools/compile-check --no-incremental -p:Device=true

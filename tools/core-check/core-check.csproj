@@ -1,0 +1,5 @@
+<!-- Runs the SY55 code against a simulated SY55: dotnet run, with tools/core-check as the project. -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion></PropertyGroup>
+  <ItemGroup><Compile Include="../../unity/Assets/SynthControl/Scripts/Core/*.cs" /></ItemGroup>
+</Project>

@@ -1,0 +1,10 @@
+tools/*/bin/
+tools/*/obj/
+.DS_Store
+# Unity makes these when the folder is copied into a project.
+unity/**/*.meta
+# The MIDI plugin is a paid asset: never commit it. Nor voices or ROM data.
+Assets/MIDI/
+**/MIDI-Plugin*
+*.unitypackage
+*.syx

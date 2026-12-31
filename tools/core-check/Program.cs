@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+using SynthControl.Core;
+
+// A stand-in SY55, written from the MIDI Data Format and not from the app's own code, so that a
+// mistake in one doesn't hide in the other. Bytes take their real time on a 31,250 baud cable.
+class FakeSy55
+{
+    public byte[] Data; public int Device = 0; public bool AnswersEditBuffer = true;
+    public int DamageEvery, DropEvery; int _dumps;
+    public readonly List<(double at, byte[] piece)> Out = new();
+    double _cableFree;
+    public static byte[] Make(int elements, string name)
+    {
+        int size = elements == 1 ? 158 : elements == 2 ? 279 : elements == 4 ? 521 : 586;
+        var d = new byte[size]; var r = new Random(7);
+        for (int i = 0; i < size; i++) d[i] = (byte)r.Next(1, 128);
+        d[0] = (byte)(elements == 1 ? 5 : elements == 2 ? 6 : elements == 4 ? 7 : 10);
+        Encoding.ASCII.GetBytes(name.PadRight(10)).CopyTo(d, 1);
+        return d;
+    }
+    public void Get(byte[] m, double now)
+    {
+        double at = Math.Max(now, _cableFree) + m.Length * 0.00032; _cableFree = at;
+        if (m[0] != 0xF0 || m[^1] != 0xF7 || m[1] != 0x43 || (m[2] & 15) != Device) return;
+        if ((m[2] >> 4) == 2 && m.Length == 31) { if (m[28] == 0x7F ? AnswersEditBuffer : m[28] == 0) Dump(at, m[28]); }
+        else if ((m[2] >> 4) == 1 && m[3] == 0x35 && m[4] == 9 && m[7] == 1)
+        {
+            int f = (m[5] >> 6) & 1, e = (m[5] >> 4) & 3, n = Data[0] == 5 ? 1 : Data[0] == 6 ? 2 : 4;
+            Data[37 + 9 * n + 112 * e + (f == 0 ? 27 : 56) + 1] = m[9];
+        }
+        else if ((m[2] >> 4) == 0 && m[3] == 0x7A && m[30] == 0x7F && m[4..].Skip(2).SkipLast(1).Sum(b => b) % 128 == 0) Data = m[32..^2];
+    }
+    void Dump(double at, byte memory)
+    {
+        _dumps++;
+        if (DropEvery > 0 && _dumps % DropEvery == 0) return;
+        var body = Encoding.ASCII.GetBytes("LM  8103VC").Concat(new byte[14]).Concat(new[] { memory, (byte)0 }).Concat(Data).ToArray();
+        var m = new byte[] { 0xF0, 0x43, (byte)Device, 0x7A, (byte)(body.Length / 128), (byte)(body.Length % 128) }.Concat(body)
+            .Append((byte)((128 - body.Sum(b => b) % 128) % 128)).Append((byte)0xF7).ToArray();
+        if (DamageEvery > 0 && _dumps % DamageEvery == 0) m[100] ^= 1;
+        for (int i = 0; i < m.Length; i += 20) // pieces, with active sensing between them
+            Out.Add((at + Math.Min(i + 20, m.Length) * 0.00032, m[i..Math.Min(i + 20, m.Length)].Append((byte)0xFE).ToArray()));
+    }
+}
+
+static class Program
+{
+    static int _failed;
+    static void Check(string what, bool ok) { Console.WriteLine((ok ? "ok    " : "FAIL  ") + what); if (!ok) _failed++; }
+
+    static (Sy55Session s, List<string> log, Action run) Rig(FakeSy55 synth)
+    {
+        double now = 1; var log = new List<string>();
+        var s = new Sy55Session(m => synth.Get(m, now)); s.Log += log.Add;
+        return (s, log, () =>
+        {
+            for (int i = 0; i < 100000 && s.Busy; i++)
+            {
+                now += 1 / 72.0;
+                foreach (var p in synth.Out.Where(p => p.at <= now).ToList()) { s.Receive(p.piece); synth.Out.Remove(p); }
+                s.Tick(now);
+            }
+        });
+    }
+
+    static int Main()
+    {
+        foreach (var (n, len) in new[] { (1, 192), (2, 313), (4, 555), (0, 620) })
+        {
+            var synth = new FakeSy55 { Data = FakeSy55.Make(n, "Test") }; var before = (byte[])synth.Data.Clone();
+            var (s, log, run) = Rig(synth);
+            s.FindSynth(); run();
+            Check($"{n} elements: read, name and element count", s.Current != null && s.Current.Name == "Test" && s.Current.Elements == n);
+            Check($"{n} elements: message is {len} bytes, as Yamaha lists", s.Current.ToEditBuffer(0).Length == len);
+            if (n == 0) { s.Nudge(8); run(); Check("drum voice: cutoff is refused", synth.Data.SequenceEqual(before)); continue; }
+            s.Nudge(-8); run();
+            Check($"{n} elements: only the cutoffs changed", Enumerable.Range(0, before.Length).Count(i => before[i] != synth.Data[i]) == n);
+            s.Restore(); run();
+            Check($"{n} elements: restore brings every byte back", synth.Data.SequenceEqual(before) && log[^1].Contains("agrees"));
+            s.Sweep(); run();
+            Check($"{n} elements: after a sweep the synth agrees and is back", log[^1].Contains("agrees") && synth.Data.SequenceEqual(before));
+        }
+        {
+            var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(4, "Pad"), Device = 11 });
+            s.FindSynth(); run(); Check("found on device number 12", s.Device == 11);
+            s.Soak(); run(); Check("100 clean reads pass: " + log[^1], s.Good == 100 && log[^1].StartsWith("PASS"));
+        }
+        {
+            var synth = new FakeSy55 { Data = FakeSy55.Make(4, "Pad") }; var (s, log, run) = Rig(synth);
+            s.FindSynth(); run(); synth.DamageEvery = 10; synth.DropEvery = 25;
+            s.Soak(); run(); Check("damaged and lost dumps are counted: " + log[^1], s.BadData >= 8 && s.NoAnswer == 4 && log[^1].StartsWith("NOT YET"));
+        }
+        {
+            var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(4, "Pad"), AnswersEditBuffer = false });
+            s.FindSynth(); run(); Check("says so if only stored voices answer", s.Device == -1 && log[^1].Contains("not for the edit buffer"));
+        }
+        {
+            var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(4, "Pad"), Device = 99 });
+            s.FindSynth(); run(); Check("no synth: ends with things to check", log[^1].StartsWith("No answer"));
+            s.Nudge(8); run(); Check("nothing is sent before it is found", log[^1].Contains("Find SY55"));
+        }
+        {
+            var p = new PressTracker();
+            Check("press: needs to come from the front", !p.Step(-0.01f, true) && !p.Step(0.02f, true) && !p.Step(0f, true) && p.Step(-0.007f, true));
+            Check("press: once until lifted", !p.Step(-0.01f, true) && !p.Step(0.006f, true) && p.Step(-0.007f, true));
+        }
+        Console.WriteLine(_failed == 0 ? "All passed." : _failed + " failed.");
+        return _failed;
+    }
+}

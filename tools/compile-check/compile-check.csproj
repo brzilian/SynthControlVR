@@ -1,0 +1,11 @@
+<!-- Do the Unity scripts compile? Uses stand-ins for Unity, the Meta SDK and the MIDI plugin, so it
+     proves syntax and types only. Build it twice: as is (Editor), and with -p:Device=true (Quest). -->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework><LangVersion>9.0</LangVersion>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems><NoWarn>CS0067;CS0649;CS0626;CS0660;CS0661</NoWarn>
+    <DefineConstants Condition="'$(Device)' == 'true'">UNITY_ANDROID</DefineConstants>
+    <DefineConstants Condition="'$(Device)' != 'true'">UNITY_EDITOR</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="Stubs.cs" /><Compile Include="../../unity/Assets/SynthControl/Scripts/**/*.cs" /></ItemGroup>
+</Project>
