@@ -3,17 +3,21 @@
 A mixed reality patch editor for hardware synths on Meta Quest 3. Look at the synth, and a panel
 opens above it. The first synth is the Yamaha SY55; the Roland D-50 comes later.
 
-**Now: milestone 1, the connection test.** A bare app that reads the SY55's current voice over
-Bluetooth and moves its filter cutoff, without a computer. It has not been tried on real hardware yet.
-Follow [docs/connection-test.md](docs/connection-test.md).
+**Now: milestone 2, the anchor test.** A printed QR marker tells the headset where the SY55 is, and an
+outline stays on it. Follow [docs/anchor-test.md](docs/anchor-test.md).
+
+Milestone 1, the [connection test](docs/connection-test.md), is passed: 300 of 300 four-element voices read
+over Bluetooth, without a computer.
 
 | Folder | What it is |
 | --- | --- |
 | `unity/Assets/SynthControl/Scripts/Core` | SY55 messages and the test's logic. Plain C#, no Unity |
 | `unity/Assets/SynthControl/Scripts/Midi` | The only file that uses the MIDI plugin |
+| `unity/Assets/SynthControl/Scripts/Place` | Finds the marker and anchors the synth |
 | `unity/Assets/SynthControl/Scripts/Test` | The test panel |
-| `unity/Assets/SynthControl/Plugins/Android` | Our own Bluetooth MIDI sender for the Quest |
-| `tools/ble-check` | Runs that sender against stand-ins for Android |
+| `unity/Assets/SynthControl/Plugins/Android` | Our own Bluetooth MIDI connection for the Quest |
+| `tools/make-marker.py` | Makes the printed marker |
+| `tools/ble-check` | Runs that connection against stand-ins for Android |
 | `tools/core-check` | Runs Core against a simulated SY55 |
 | `tools/compile-check` | Compiles the Unity scripts without Unity |
 

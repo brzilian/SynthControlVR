@@ -3,13 +3,14 @@ using System.Collections.Generic;
 using System.IO;
 using SynthControl.Core;
 using SynthControl.Midi;
+using SynthControl.Place;
 using TMPro;
 using UnityEngine;
 
 namespace SynthControl.Test
 {
     /// <summary>
-    /// Milestone 1. Put this on an empty object: it makes the rest. One plain panel with buttons
+    /// Milestones 1 and 2. Put this on an empty object: it makes the rest. One plain panel with buttons
     /// and a log. In the Editor the same buttons are drawn in the Game view for the mouse.
     /// </summary>
     public class ConnectionTest : MonoBehaviour
@@ -17,7 +18,7 @@ namespace SynthControl.Test
         [Tooltip("A URP Lit material. Fills in by itself.")]
         public Material material;
 
-        const float ButtonW = 0.078f, ButtonH = 0.042f, Gap = 0.012f, TipRadius = 0.007f;
+        const float ButtonW = 0.078f, ButtonH = 0.042f, Gap = 0.012f, TipRadius = 0.007f, Top = 0.17f, Bottom = -0.215f;
         const int Columns = 6, LogLines = 11;
 
         sealed class Button
@@ -35,6 +36,10 @@ namespace SynthControl.Test
         MidiPluginLink _link;
         Sy55Session _session;
         Pointers _pointers;
+        SynthAnchor _anchor;
+        Transform _ridesOn; // the synth that the panel keeps its place on
+        Vector3 _onSynth;
+        Quaternion _faceOnSynth;
         Transform _panel;
         readonly Transform[] _tipDots = new Transform[2], _rayDots = new Transform[2];
         readonly bool[] _wasHeld = new bool[2];
@@ -79,15 +84,27 @@ namespace SynthControl.Test
             Add("Play note", _link.PlayNote);
             Add("Find SY55", _session.FindSynth);
             Add("Read voice", _session.Read);
-            Add("Stop", _session.Stop);
+            Add("Stop", () => { _session.Stop(); _anchor.Cancel(); });
             Add("Cutoff -", () => _session.Nudge(-8));
             Add("Cutoff +", () => _session.Nudge(8));
             Add("Sweep", _session.Sweep);
             Add("Restore", _session.Restore);
             Add("Read x100", _session.Soak);
+            var place = new GameObject("Synth place");
+            place.SetActive(false);
+            _anchor = place.AddComponent<SynthAnchor>();
+            _anchor.pointers = _pointers;
+            _anchor.material = material;
+            _anchor.Log += Write;
+            Add("Find\nmarker", _anchor.FindMarker);
+            Add("Touch\ncorners", _anchor.TouchCorners);
+            Add("Check\ndrift", _anchor.Check);
+            Add("Check for\n30 min", _anchor.ToggleAuto);
+            Add("Forget\nplace", _anchor.Forget);
             BuildPanel();
             Write("Connection test started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ".");
             midi.SetActive(true);
+            place.SetActive(true);
         }
 
         void Add(string label, Action act)
@@ -105,7 +122,7 @@ namespace SynthControl.Test
         void BuildPanel()
         {
             _panel = new GameObject("Panel").transform;
-            Block("Back", new Vector3(0, 0, 0.012f), new Vector3(0.56f, 0.34f, 0.008f), new Color(0.07f, 0.07f, 0.09f));
+            Block("Back", new Vector3(0, (Top + Bottom) / 2f, 0.012f), new Vector3(0.56f, Top - Bottom, 0.008f), new Color(0.07f, 0.07f, 0.09f));
             _status = Label("Status", new Vector3(0, 0.152f, 0), new Vector2(0.52f, 0.02f), 0.006f, TextAlignmentOptions.Left);
             _tracking = Label("Tracking", new Vector3(0, 0.136f, 0), new Vector2(0.52f, 0.016f), 0.005f, TextAlignmentOptions.Left);
             _tracking.color = new Color(0.56f, 0.89f, 0.91f);
@@ -222,7 +239,7 @@ namespace SynthControl.Test
                 var from = _panel.InverseTransformPoint(s.From);
                 var to = _panel.InverseTransformPoint(s.From + s.Along);
                 hit = PanelRay.Hit(new System.Numerics.Vector3(from.x, from.y, from.z), new System.Numerics.Vector3(to.x - from.x, to.y - from.y, to.z - from.z), out float x, out float y)
-                    && Mathf.Abs(x) < 0.28f && Mathf.Abs(y) < 0.17f;
+                    && Mathf.Abs(x) < 0.28f && y < Top && y > Bottom;
                 if (hit)
                 {
                     _rayDots[i].position = _panel.TransformPoint(new Vector3(x, y, -0.004f));
@@ -230,7 +247,7 @@ namespace SynthControl.Test
                 }
             }
             _rayDots[i].gameObject.SetActive(hit);
-            if (s.Held && !_wasHeld[i] && over != null) Press(over);
+            if (s.Held && !_wasHeld[i] && over != null && !_anchor.Touching) Press(over);
             _wasHeld[i] = s.Held;
             return over;
         }
@@ -256,6 +273,19 @@ namespace SynthControl.Test
                 return;
             }
             var h = cam.transform.position;
+            if (_anchor.Synth != null)
+            {
+                // Above the back of the synth, facing you as you were when it was placed.
+                if (_ridesOn != _anchor.Synth)
+                {
+                    _ridesOn = _anchor.Synth;
+                    _onSynth = new Vector3(0, 0.30f, 0.26f);
+                    _faceOnSynth = Quaternion.Inverse(_ridesOn.rotation) * Quaternion.LookRotation(_ridesOn.TransformPoint(_onSynth) - h, Vector3.up);
+                }
+                _panel.SetPositionAndRotation(_ridesOn.TransformPoint(_onSynth), _ridesOn.rotation * _faceOnSynth);
+                return;
+            }
+            if (_ridesOn is object) { _ridesOn = null; _keeper.Restart(); }
             var f = cam.transform.forward;
             bool move = _keeper.Step(Time.realtimeSinceStartupAsDouble, new System.Numerics.Vector3(h.x, h.y, h.z), new System.Numerics.Vector3(f.x, f.y, f.z));
             if (_keeper.Reason != null)

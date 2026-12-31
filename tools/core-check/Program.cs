@@ -50,6 +50,30 @@ class FakeSy55
 static class Program
 {
     static int _failed;
+    static void Places()
+    {
+        bool Close(V a, V b, float by = 0.0001f) => V.Distance(a, b) < by;
+        // The player looks along +Z. Unity's axes: X right, Y up, Z ahead.
+        var s = SynthPlace.FromCorners(new V(-0.45f, 0.8f, 0.4f), new V(0.45f, 0.8f, 0.4f));
+        Check("place: right, up and back are where they should be", Close(s.Point(V.UnitX), new V(1, 0.8f, 0.4f)) && Close(s.Point(V.UnitY), new V(0, 1.8f, 0.4f)) && Close(s.Point(V.UnitZ), new V(0, 0.8f, 1.4f)));
+        var turned = SynthPlace.FromCorners(new V(1, 0.8f, 0.45f), new V(1, 0.82f, -0.45f)); // facing +X, right end higher
+        Check("place: turned a quarter and leaning", turned.Point(V.UnitZ).X > 1.99f && turned.Point(V.UnitX * 0.45f).Z < -0.44f && turned.Point(V.UnitX * 0.45f).Y > 0.815f && turned.Point(V.UnitY).Y > 1.7f);
+        var marker = new RigidPose(new V(0.3f, 0.85f, 0.6f), System.Numerics.Quaternion.CreateFromYawPitchRoll(0.4f, -1.5f, 0.2f));
+        var kept = turned.From(marker);
+        var moved = new RigidPose(new V(-2, 1, 3), System.Numerics.Quaternion.CreateFromYawPitchRoll(2, 0.1f, 0));
+        var again = moved.Then(marker).Then(kept);
+        Check("place: found again from the marker after everything moved", Close(again.Point(new V(0.4f, 0, 0.3f)), moved.Then(turned).Point(new V(0.4f, 0, 0.3f))) && RigidPose.Angle(again, moved.Then(turned)) < 0.1f);
+        Check("place: marker from synth undoes synth from marker", Close(turned.Then(kept.Inverse()).At, marker.At));
+        var seen = new MarkerSightings(); bool done = false; int calls = 0;
+        for (; !done; calls++) done = seen.Add(calls / 72.0, new RigidPose(marker.At + new V((calls / 10 % 2 * 2 - 1) * 0.002f, 0, 0), calls / 10 % 2 == 0 ? marker.Turn : -marker.Turn));
+        var mean = seen.Average();
+        Check("marker: averages separate sightings, not frames", seen.Count == 5 && calls > 40 && Close(mean.At, marker.At, 0.001f) && RigidPose.Angle(mean, marker) < 0.1f && seen.Spread < 0.003f);
+        seen = new MarkerSightings(); Check("marker: one sighting is enough if it never changes", !seen.Add(0, marker) && !seen.Add(2.9, marker) && seen.Add(3.1, marker) && seen.Count == 1);
+        var d = new DriftLog(); for (int i = 0; i < 9; i++) d.Add(0.004f);
+        Check("drift: nine checks aren't enough", d.Summary.StartsWith("NOT YET")); d.Add(0.0095f); Check("drift: " + d.Summary, d.Summary.StartsWith("PASS"));
+        d.Add(0.011f); Check("drift: one over 1 cm fails", d.Summary.StartsWith("NOT YET"));
+    }
+
     // Cuts messages into packets as other devices may do it: any size, any time stamp, with or without
     // one before the F7, with clock in the middle and notes in between.
     static bool BluetoothPackets()
@@ -146,6 +170,7 @@ static class Program
         }
         {
             var p = new PressTracker();
+            Places();
             Check("bluetooth packets: every sysex comes out whole", BluetoothPackets());
             Check("press: needs to come from the front", !p.Step(-0.01f, true) && !p.Step(0.02f, true) && !p.Step(0f, true) && p.Step(-0.007f, true));
             Check("press: once until lifted", !p.Step(-0.01f, true) && !p.Step(0.006f, true) && p.Step(-0.007f, true));

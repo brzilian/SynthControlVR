@@ -5,7 +5,7 @@ namespace SynthControl.Test
 {
     /// <summary>
     /// What each side is doing: a fingertip to touch with, and a ray to point with. A hand has both; a
-    /// controller has the ray. The only file that uses Meta's SDK.
+    /// controller has the ray.
     /// </summary>
     public class Pointers : MonoBehaviour
     {
