@@ -15,21 +15,39 @@ you haven't stored, store it first.
 
 ## 2. The Unity project
 
-Use Unity 6.7 and Meta XR SDK 210, as for LiveVR.
+Use Unity 6.7 and Meta XR SDK 210, as for LiveVR. The Unity project lives inside your copy of this repo, in
+its `unity` folder, so there are no scripts to copy.
 
-1. Make a new project and do **parts 5 and 6** of the
-   [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with these differences:
-   - Skip the scripts, the LiveVR App object and its glass material.
-   - Leave **Hand Tracking Frequency** on **Low**, not High.
-   - Internet Access doesn't need to be *Require*.
-2. Import the **MIDI Plugin for Mobile and Desktop** from **Package Manager > My Assets**. Check that it is
-   **2.0.3 or newer**: older ones crash on Quest 3 with Unity 6.
-3. **Project Settings > Player > Android > Other Settings > Scripting Define Symbols**: add
+1. Get the repo, in a folder that iCloud doesn't sync:
+
+   ```zsh
+   mkdir -p ~/Dev && cd ~/Dev
+   git clone https://github.com/brzilian/SynthControlVR.git
+   ```
+
+2. In Unity Hub, make a new project called `SynthTemp` in `~/Dev`, from the **Universal 3D** template. When it
+   has opened, quit Unity. Hub can't make a project in a folder that already has files, so this one is moved in:
+
+   ```zsh
+   ditto ~/Dev/SynthTemp ~/Dev/SynthControlVR/unity
+   ```
+
+3. In Unity Hub, **Add > Add project from disk** and choose `~/Dev/SynthControlVR/unity`. Open that one from now
+   on. You can delete `SynthTemp`.
+4. Do **steps 3 to 8 of part 5** and **steps 1 to 4 of part 6** in the
+   [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with two differences:
+   leave **Hand Tracking Frequency** on **Low**, not High, and ignore **Internet Access**. Red errors in
+   `MidiPluginLink.cs` and `HandTips.cs` are normal until the two packages they need are in, so do step 5 here
+   right after installing the Meta SDK.
+5. Import the **MIDI Plugin for Mobile and Desktop** from **Package Manager > My Assets**. Leave it in `Assets/MIDI`:
+   that folder is kept out of git. Check that it is **2.0.3 or newer**: older ones crash on Quest 3 with Unity 6.
+6. **Project Settings > Player > Android > Other Settings > Scripting Define Symbols**: add
    `FEATURE_ANDROID_COMPANION_DEVICE` and press Apply. The plugin uses it to find Bluetooth on the Quest.
-4. In the same place, check that **Application Entry Point** is **GameActivity** only.
-5. Copy `unity/Assets/SynthControl` from this repo into your project's `Assets` folder.
-6. In the scene, **GameObject > Create Empty**, name it `Connection Test`, and add the **ConnectionTest**
-   component. Its **Material** fills in by itself with `Lit`.
+7. In the same place, check that **Application Entry Point** is **GameActivity** only.
+8. In the scene, **GameObject > Create Empty**, name it `Connection Test`, and add the **ConnectionTest**
+   component. Its **Material** fills in by itself with `Lit`. Save the scene and add it in **File > Build Profiles**.
+
+**To get a new version:** `cd ~/Dev/SynthControlVR && git pull`, then click the Unity window. It compiles by itself.
 
 ## 3. On the Mac first, by USB
 

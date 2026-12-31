@@ -1,10 +1,28 @@
 tools/*/bin/
 tools/*/obj/
 .DS_Store
-# Unity makes these when the folder is copied into a project.
-unity/**/*.meta
-# The MIDI plugin is a paid asset: never commit it. Nor voices or ROM data.
-Assets/MIDI/
+
+# The MIDI plugin is a paid asset and this repo is public: never commit it. Nor voices or ROM data.
+**/Assets/MIDI/
+**/Assets/MIDI.meta
 **/MIDI-Plugin*
 *.unitypackage
 *.syx
+
+# Made by Unity, different on every computer.
+/unity/[Ll]ibrary/
+/unity/[Tt]emp/
+/unity/[Oo]bj/
+/unity/[Ll]ogs/
+/unity/[Bb]uild/
+/unity/[Bb]uilds/
+/unity/[Uu]ser[Ss]ettings/
+/unity/.vs/
+/unity/.idea/
+/unity/.vscode/
+/unity/*.csproj
+/unity/*.sln
+/unity/*.slnx
+*.apk
+*.aab
+*.keystore
