@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using jp.kshoji.unity.midi;
 using UnityEngine;
 
@@ -15,7 +17,7 @@ namespace SynthControl.Midi
 
         readonly List<string> _outputs = new List<string>();
         readonly List<string> _inputs = new List<string>();
-        string _output;
+        string _output, _noteOn;
 
         public event Action<byte[]> Received;
         public event Action<string> Log;
@@ -64,6 +66,44 @@ namespace SynthControl.Midi
             if (_output != null) MidiManager.Instance.SendMidiSystemExclusive(_output, 0, message);
         }
 
+        /// <summary>One short note on channel 1. If you hear it, messages do get out.</summary>
+        public void PlayNote()
+        {
+            if (_output == null) { Log?.Invoke("No MIDI output yet."); return; }
+            CancelInvoke(nameof(EndNote));
+            EndNote();
+            _noteOn = _output;
+            MidiManager.Instance.SendMidiNoteOn(_noteOn, 0, 0, 60, 100);
+            Invoke(nameof(EndNote), 0.6f);
+            Log?.Invoke("Played middle C to " + OutputName + ".");
+        }
+
+        void EndNote()
+        {
+            if (_noteOn != null) MidiManager.Instance.SendMidiNoteOff(_noteOn, 0, 0, 60, 0);
+            _noteOn = null;
+        }
+
+        // See BleMidiPackets.java. 20 bytes always fits; it only costs a little speed.
+        void LimitPackets(string id)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            string result = "plugin not found";
+            try
+            {
+                var plugins = typeof(MidiManager).GetField("midiPlugins", hidden)?.GetValue(MidiManager.Instance) as IEnumerable;
+                if (plugins != null)
+                    foreach (var p in plugins)
+                        if (p.GetType().GetField("bleMidiPlugin", hidden)?.GetValue(p) is AndroidJavaObject ble)
+                            using (var fix = new AndroidJavaClass("net.olivetreedesign.synthcontrol.BleMidiPackets"))
+                                result = fix.CallStatic<string>("limit", ble, id, 20);
+            }
+            catch (Exception e) { result = "failed: " + e.Message; }
+            Log?.Invoke("Bluetooth packet size: " + result + ".");
+#endif
+        }
+
         void Use(string id)
         {
             _output = id;
@@ -100,6 +140,7 @@ namespace SynthControl.Midi
         {
             if (!_outputs.Contains(deviceId)) _outputs.Add(deviceId);
             Log?.Invoke("Output: " + NameOf(deviceId));
+            LimitPackets(deviceId);
             if (_output == null || (IsPreferred(deviceId) && !IsPreferred(_output))) Use(deviceId);
         }
 

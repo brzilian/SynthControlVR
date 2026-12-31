@@ -102,6 +102,8 @@ adb pull /sdcard/Android/data/com.example.app/files/connection-test.txt
 | The app closes at once on the Quest | Check the plugin version and the entry point in part 2 |
 | No list opens, or the WIDI device isn't in it | Force Peripheral, and disconnect every other device. Check the define symbol, then build again |
 | *No answer* on the Quest, but it worked on the Mac | The routing in HxMIDI Tools, in both directions |
+| **Play note** sounds, but *Find SY55* gets no answer | Long messages are being lost. Send the log: it says what happened to the *Bluetooth packet size* |
+| **Play note** doesn't sound and MIDI OUT never blinks | Nothing leaves the Quest. Check the port in the status line, then send the log |
 | Cutoff works, but *No answer* or failed reads | The cable from the SY55's MIDI OUT |
 | The blue line says *no hand in the scene* | The Interaction SDK rig is missing from the scene, LiveVR setup part 6, step 3 |
 | It says *not tracked* | Put the controllers down and hold your hands in view. Check that hand tracking is on in the headset's settings |

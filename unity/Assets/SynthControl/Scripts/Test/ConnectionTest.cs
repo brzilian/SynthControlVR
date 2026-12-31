@@ -9,7 +9,7 @@ using UnityEngine;
 namespace SynthControl.Test
 {
     /// <summary>
-    /// Milestone 1. Put this on an empty object: it makes the rest. One plain panel with ten buttons
+    /// Milestone 1. Put this on an empty object: it makes the rest. One plain panel with buttons
     /// and a log. In the Editor the same buttons are drawn in the Game view for the mouse.
     /// </summary>
     public class ConnectionTest : MonoBehaviour
@@ -18,7 +18,7 @@ namespace SynthControl.Test
         public Material material;
 
         const float ButtonW = 0.078f, ButtonH = 0.042f, Gap = 0.012f, TipRadius = 0.007f;
-        const int Columns = 5, LogLines = 11;
+        const int Columns = 6, LogLines = 11;
 
         sealed class Button
         {
@@ -72,6 +72,7 @@ namespace SynthControl.Test
 
             Add("Find\nBluetooth", _link.FindBluetooth);
             Add("Next port", _link.NextOutput);
+            Add("Play note", _link.PlayNote);
             Add("Find SY55", _session.FindSynth);
             Add("Read voice", _session.Read);
             Add("Stop", _session.Stop);
@@ -100,11 +101,11 @@ namespace SynthControl.Test
         void BuildPanel()
         {
             _panel = new GameObject("Panel").transform;
-            Block("Back", new Vector3(0, 0, 0.012f), new Vector3(0.50f, 0.34f, 0.008f), new Color(0.07f, 0.07f, 0.09f));
-            _status = Label("Status", new Vector3(0, 0.152f, 0), new Vector2(0.46f, 0.02f), 0.006f, TextAlignmentOptions.Left);
-            _tracking = Label("Tracking", new Vector3(0, 0.136f, 0), new Vector2(0.46f, 0.016f), 0.005f, TextAlignmentOptions.Left);
+            Block("Back", new Vector3(0, 0, 0.012f), new Vector3(0.56f, 0.34f, 0.008f), new Color(0.07f, 0.07f, 0.09f));
+            _status = Label("Status", new Vector3(0, 0.152f, 0), new Vector2(0.52f, 0.02f), 0.006f, TextAlignmentOptions.Left);
+            _tracking = Label("Tracking", new Vector3(0, 0.136f, 0), new Vector2(0.52f, 0.016f), 0.005f, TextAlignmentOptions.Left);
             _tracking.color = new Color(0.56f, 0.89f, 0.91f);
-            _log = Label("Log", new Vector3(0, 0.04f, 0), new Vector2(0.46f, 0.165f), 0.005f, TextAlignmentOptions.BottomLeft);
+            _log = Label("Log", new Vector3(0, 0.04f, 0), new Vector2(0.52f, 0.165f), 0.005f, TextAlignmentOptions.BottomLeft);
             foreach (var b in _buttons)
             {
                 b.Body = Block(b.Label, new Vector3(b.At.x, b.At.y, 0.004f), new Vector3(ButtonW, ButtonH, 0.008f), Color.gray);
@@ -217,7 +218,7 @@ namespace SynthControl.Test
                 var from = _panel.InverseTransformPoint(s.From);
                 var to = _panel.InverseTransformPoint(s.From + s.Along);
                 hit = PanelRay.Hit(new System.Numerics.Vector3(from.x, from.y, from.z), new System.Numerics.Vector3(to.x - from.x, to.y - from.y, to.z - from.z), out float x, out float y)
-                    && Mathf.Abs(x) < 0.25f && Mathf.Abs(y) < 0.17f;
+                    && Mathf.Abs(x) < 0.28f && Mathf.Abs(y) < 0.17f;
                 if (hit)
                 {
                     _rayDots[i].position = _panel.TransformPoint(new Vector3(x, y, -0.004f));
@@ -290,12 +291,12 @@ namespace SynthControl.Test
         {
             GUILayout.BeginArea(new Rect(10, 10, 620, 460));
             GUILayout.Label(StatusLine);
-            for (int row = 0; row < 2; row++)
+            for (int row = 0; row * Columns < _buttons.Count; row++)
             {
                 GUILayout.BeginHorizontal();
-                for (int i = 0; i < Columns; i++)
+                for (int i = row * Columns; i < Math.Min(_buttons.Count, (row + 1) * Columns); i++)
                 {
-                    var b = _buttons[row * Columns + i];
+                    var b = _buttons[i];
                     if (GUILayout.Button(b.Label.Replace("\n", " "), GUILayout.Height(32))) Press(b);
                 }
                 GUILayout.EndHorizontal();

@@ -147,7 +147,8 @@ namespace SynthControl.Core
             {
                 for (int d = 0; d < 16; d++)
                 {
-                    yield return Ask(d, memory, 0.8);
+                    Doing = "Finding the SY55, try " + (d + 1 + (memory == Sy55Voice.Internal ? 16 : 0)) + " of 32";
+                    yield return Ask(d, memory, 1.2);
                     if (_answer == null && _problem == VoiceProblem.None && !_broken) continue;
                     if (_answer == null)
                     {

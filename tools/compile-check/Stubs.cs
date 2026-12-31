@@ -5,7 +5,9 @@ namespace UnityEngine {
   public class Object { public string name; public static void Destroy(Object o) { } public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
   public class Component : Object { public GameObject gameObject; public Transform transform; }
   public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
-  public class MonoBehaviour : Behaviour { }
+  public class MonoBehaviour : Behaviour { public void Invoke(string m, float t) { } public void CancelInvoke(string m) { } }
+  public class AndroidJavaObject : IDisposable { public void Dispose() { } public T CallStatic<T>(string n, params object[] a) => default; }
+  public class AndroidJavaClass : AndroidJavaObject { public AndroidJavaClass(string n) { } }
   public class GameObject : Object { public GameObject(string n) { } public Transform transform; public GameObject gameObject; public T AddComponent<T>() where T : Component => default; public T GetComponent<T>() => default; public void SetActive(bool b) { } public static GameObject CreatePrimitive(PrimitiveType t) => null; }
   public enum PrimitiveType { Cube, Sphere }
   public class Transform : Component { public Vector3 position, localPosition, localScale, forward; public Quaternion rotation; public Vector3 TransformPoint(Vector3 p) => p; public void SetParent(Transform p, bool w) { } public Vector3 InverseTransformPoint(Vector3 p) => p; public void SetPositionAndRotation(Vector3 p, Quaternion q) { } }
@@ -38,7 +40,7 @@ public static class OVRInput { [Flags] public enum Controller { Active, LTouch =
 namespace jp.kshoji.unity.midi {
   public interface IMidiDeviceEventHandler { void OnMidiInputDeviceAttached(string deviceId); void OnMidiOutputDeviceAttached(string deviceId); void OnMidiInputDeviceDetached(string deviceId); void OnMidiOutputDeviceDetached(string deviceId); }
   public interface IMidiSystemExclusiveEventHandler { void OnMidiSystemExclusive(string deviceId, int group, byte[] systemExclusive); }
-  public class MidiManager : UnityEngine.MonoBehaviour { public static MidiManager Instance; public void RegisterEventHandleObject(UnityEngine.GameObject g) { } public void InitializeMidi(Action a) { } public void TerminateMidi() { } public string GetDeviceName(string id) => ""; public void SendMidiSystemExclusive(string id, int group, byte[] m) { }
+  public class MidiManager : UnityEngine.MonoBehaviour { public static MidiManager Instance; public void RegisterEventHandleObject(UnityEngine.GameObject g) { } public void InitializeMidi(Action a) { } public void TerminateMidi() { } public string GetDeviceName(string id) => ""; public void SendMidiSystemExclusive(string id, int group, byte[] m) { } public void SendMidiNoteOn(string id, int g, int c, int n, int v) { } public void SendMidiNoteOff(string id, int g, int c, int n, int v) { }
 #if UNITY_ANDROID && !UNITY_EDITOR
     public void StartScanBluetoothMidiDevices(int timeout) { }
 #endif
