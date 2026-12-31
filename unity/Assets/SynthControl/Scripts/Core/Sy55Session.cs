@@ -24,6 +24,7 @@ namespace SynthControl.Core
         Sy55Voice _answer;
         VoiceProblem _problem;
         bool _broken;
+        bool _agreed; // the last read back matched
 
         public Sy55Session(Action<byte[]> send)
         {
@@ -228,9 +229,11 @@ namespace SynthControl.Core
         IEnumerator Compare(string what)
         {
             yield return Ask(Device, Sy55Voice.EditBuffer, ReadTimeout);
+            _agreed = false;
             if (_answer == null) { Say(what + ", but reading back failed: " + WhyNot + "."); yield break; }
             int off = _answer.DifferenceFrom(Current);
-            Say(off == 0 ? what + ". Read back: the SY55 agrees." : what + ". Read back: " + (off < 0 ? "a different voice" : off + " bytes differ") + ".");
+            _agreed = off == 0;
+            Say(off == 0 ? what + ". Read back: the SY55 agrees." : what + ". Read back: " + (off < 0 ? "a different voice" : off + " bytes differ: " + _answer.DifferencesFrom(Current)) + ".");
         }
 
         IEnumerator RestoreVoice()
@@ -241,6 +244,15 @@ namespace SynthControl.Core
             _send(Current.ToEditBuffer(Device));
             yield return Pause(0.5);
             yield return Compare("Whole voice sent");
+            if (_agreed) yield break;
+            yield return Pause(1.5);
+            yield return Compare("Waited longer");
+            if (_agreed) { Say("So the SY55 takes the voice, but slowly."); yield break; }
+            // It seems to have ignored the message. Put back at least what this test can change.
+            for (int e = 0; e < Current.Elements; e++) _send(Current.SetCutoff(Device, e, 0, Current.Cutoff(e, 0)));
+            yield return Pause(0.3);
+            yield return Compare("Cutoffs sent one by one instead");
+            Say("The SY55 didn't take the whole voice. Check that it is in voice mode, and try with Bulk In Protect off (Utility, job 10).");
         }
 
         IEnumerator SoakTest()

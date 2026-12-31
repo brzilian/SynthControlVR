@@ -9,7 +9,7 @@ using V = System.Numerics.Vector3;
 // mistake in one doesn't hide in the other. Bytes take their real time on a 31,250 baud cable.
 class FakeSy55
 {
-    public byte[] Data; public int Device = 0; public bool AnswersEditBuffer = true;
+    public byte[] Data; public int Device = 0; public bool AnswersEditBuffer = true, TakesVoices = true;
     public int DamageEvery, DropEvery; int _dumps;
     public readonly List<(double at, byte[] piece)> Out = new();
     double _cableFree;
@@ -32,7 +32,7 @@ class FakeSy55
             int f = (m[5] >> 6) & 1, e = (m[5] >> 4) & 3, n = Data[0] == 5 ? 1 : Data[0] == 6 ? 2 : 4;
             Data[37 + 9 * n + 112 * e + (f == 0 ? 27 : 56) + 1] = m[9];
         }
-        else if ((m[2] >> 4) == 0 && m[3] == 0x7A && m[30] == 0x7F && m[4..].Skip(2).SkipLast(1).Sum(b => b) % 128 == 0) Data = m[32..^2];
+        else if (TakesVoices && (m[2] >> 4) == 0 && m[3] == 0x7A && m[30] == 0x7F && m[4..].Skip(2).SkipLast(1).Sum(b => b) % 128 == 0) Data = m[32..^2];
     }
     void Dump(double at, byte memory)
     {
@@ -102,6 +102,12 @@ static class Program
             var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(4, "Pad"), Device = 99 });
             s.FindSynth(); run(); Check("no synth: ends with things to check", log[^1].StartsWith("No answer"));
             s.Nudge(8); run(); Check("nothing is sent before it is found", log[^1].Contains("Find SY55"));
+        }
+        {
+            var synth = new FakeSy55 { Data = FakeSy55.Make(2, "Ana CP"), TakesVoices = false }; var before = (byte[])synth.Data.Clone();
+            var (s, log, run) = Rig(synth);
+            s.FindSynth(); run(); s.Nudge(-8); run(); s.Restore(); run();
+            Check("a synth that ignores whole voices still gets its cutoffs back: " + log[^4], synth.Data.SequenceEqual(before) && log[^4].Contains("2 bytes differ: E1 cutoff 1") && log[^1].Contains("Protect"));
         }
         {
             var p = new PressTracker();

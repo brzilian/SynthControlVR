@@ -54,11 +54,12 @@ namespace SynthControl.Test
         }
 #endif
 
+        void Awake() => _pointers = gameObject.AddComponent<Pointers>();
+
         void Start()
         {
             _file = Path.Combine(Application.persistentDataPath, "connection-test.txt");
             _props = new MaterialPropertyBlock();
-            _pointers = gameObject.AddComponent<Pointers>();
             // Made switched off, so that its log is connected before it starts.
             var midi = new GameObject("MIDI");
             midi.SetActive(false);
@@ -121,6 +122,7 @@ namespace SynthControl.Test
             var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             go.name = label;
             go.transform.localScale = new Vector3(size, size, size);
+            Destroy(go.GetComponent<Collider>()); // nothing should stand on it or bump into it
             var r = go.GetComponent<Renderer>();
             if (material != null) r.sharedMaterial = material;
             Paint(r, color);
@@ -135,6 +137,7 @@ namespace SynthControl.Test
             go.transform.SetParent(_panel, false);
             go.transform.localPosition = at;
             go.transform.localScale = size;
+            Destroy(go.GetComponent<Collider>()); // nothing should stand on it or bump into it
             var r = go.GetComponent<Renderer>();
             if (material != null) r.sharedMaterial = material;
             Paint(r, color);

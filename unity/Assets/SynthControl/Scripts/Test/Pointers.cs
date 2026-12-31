@@ -27,6 +27,17 @@ namespace SynthControl.Test
 
         public string Status => "Left: " + Sides[0].State + "  |  Right: " + Sides[1].State;
 
+        // Meta's hand rig includes walking, with gravity. Without a floor you fall forever and nothing in
+        // the room stays put. Awake comes before its Start, so it never gets to move anything.
+        void Awake()
+        {
+            foreach (var walking in FindObjectsByType<Oculus.Interaction.Locomotion.FirstPersonLocomotor>())
+            {
+                walking.enabled = false;
+                Debug.Log("[SynthControl] Walking switched off on " + walking.name + ".");
+            }
+        }
+
         void Update()
         {
             if (Time.unscaledTime >= _nextSearch && (_rig == null || Sides[0].Hand == null || Sides[1].Hand == null))

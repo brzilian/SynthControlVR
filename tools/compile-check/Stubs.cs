@@ -2,7 +2,7 @@
 #pragma warning disable
 using System;
 namespace UnityEngine {
-  public class Object { public string name; public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
+  public class Object { public string name; public static void Destroy(Object o) { } public static T[] FindObjectsByType<T>() where T : Object => null; public static bool operator ==(Object a, Object b) => true; public static bool operator !=(Object a, Object b) => false; }
   public class Component : Object { public GameObject gameObject; public Transform transform; }
   public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
   public class MonoBehaviour : Behaviour { }
@@ -21,6 +21,7 @@ namespace UnityEngine {
   public static class Debug { public static void Log(object o) { } }
   public static class Application { public static string persistentDataPath; public static bool isEditor; }
   public class Camera : Behaviour { public static Camera main; }
+  public class Collider : Component { }
   public class Material : Object { }
   public class MaterialPropertyBlock { public void SetColor(string n, Color c) { } }
   public class Renderer : Component { public Material sharedMaterial; public void GetPropertyBlock(MaterialPropertyBlock b) { } public void SetPropertyBlock(MaterialPropertyBlock b) { } }
@@ -31,6 +32,7 @@ namespace UnityEngine {
 namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
 namespace TMPro { public enum TextAlignmentOptions { Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
 namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); bool GetPointerPose(out UnityEngine.Pose pose); bool GetIndexFingerIsPinching(); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } public bool GetPointerPose(out UnityEngine.Pose p) { p = default; return false; } public bool GetIndexFingerIsPinching() => false; } }
+namespace Oculus.Interaction.Locomotion { public class FirstPersonLocomotor : UnityEngine.MonoBehaviour { } }
 public class OVRCameraRig : UnityEngine.MonoBehaviour { public UnityEngine.Transform trackingSpace { get; private set; } }
 public static class OVRInput { [Flags] public enum Controller { Active, LTouch = 1, RTouch = 2 } public enum Axis1D { PrimaryIndexTrigger = 1 } public static bool IsControllerConnected(Controller c) => false; public static bool GetControllerPositionTracked(Controller c) => false; public static UnityEngine.Vector3 GetLocalControllerPosition(Controller c) => default; public static UnityEngine.Quaternion GetLocalControllerRotation(Controller c) => default; public static float Get(Axis1D a, Controller c = Controller.Active) => 0; }
 namespace jp.kshoji.unity.midi {

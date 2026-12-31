@@ -105,6 +105,7 @@ adb pull /sdcard/Android/data/com.example.app/files/connection-test.txt
 | Cutoff works, but *No answer* or failed reads | The cable from the SY55's MIDI OUT |
 | The blue line says *no hand in the scene* | The Interaction SDK rig is missing from the scene, LiveVR setup part 6, step 3 |
 | It says *not tracked* | Put the controllers down and hold your hands in view. Check that hand tracking is on in the headset's settings |
+| The panel moves with your head, or you seem to drift | Something is moving the camera rig. The log should say *Walking switched off* at the start |
 | Pink or missing blocks | Set **Material** on ConnectionTest to URP's `Lit` |
 | No text on the panel | **Window > TextMeshPro > Import TMP Essential Resources** |
 | The panel isn't in front of you | Look around for a second or two: it comes back. If it doesn't, send the log |

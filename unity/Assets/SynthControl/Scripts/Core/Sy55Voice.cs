@@ -97,6 +97,23 @@ namespace SynthControl.Core
             return n;
         }
 
+        /// <summary>What differs, in words: this voice's value first. For the log.</summary>
+        public string DifferencesFrom(Sy55Voice other, int most = 6)
+        {
+            var found = new System.Collections.Generic.List<string>();
+            for (int i = 0; i < Math.Min(_data.Length, other._data.Length) && found.Count < most; i++)
+                if (_data[i] != other._data[i]) found.Add(Describe(i) + " " + _data[i] + ", expected " + other._data[i]);
+            return string.Join("; ", found);
+        }
+
+        string Describe(int at)
+        {
+            for (int e = 0; e < Elements; e++)
+                for (int f = 0; f < 2; f++)
+                    if (at == FilterAt(e, f) + 1) return "E" + (e + 1) + " cutoff " + (f + 1);
+            return "byte " + at;
+        }
+
         int FilterAt(int element, int filter)
         {
             if (element < 0 || element >= Elements || filter < 0 || filter > 1) throw new ArgumentOutOfRangeException();
