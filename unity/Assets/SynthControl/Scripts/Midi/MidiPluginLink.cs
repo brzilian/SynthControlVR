@@ -61,6 +61,9 @@ namespace SynthControl.Midi
 #endif
         }
 
+        /// <summary>Pairs with the Bluetooth device that messages go to. False if there is nothing to pair.</summary>
+        public bool Pair() => _senderFor != null && _output == _senderFor && _sender.CallStatic<bool>("pair");
+
         public void NextOutput()
         {
             if (_outputs.Count == 0) { Log?.Invoke("No MIDI output yet."); return; }

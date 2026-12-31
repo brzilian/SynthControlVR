@@ -66,6 +66,10 @@ namespace SynthControl.Test
             _link = midi.AddComponent<MidiPluginLink>();
             _session = new Sy55Session(_link.Send);
             _session.Log += Write;
+            _session.NotFound += () =>
+            {
+                if (_link.Pair()) Write("Pairing, in case the Bluetooth device ignores strangers. Accept if the Quest asks, then press Find SY55 again.");
+            };
             _link.Log += Write;
             _link.Received += _session.Receive;
             _link.OutputChanged += _session.Forget;

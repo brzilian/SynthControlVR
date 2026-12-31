@@ -15,17 +15,27 @@ public class Check {
     boolean all = true; for (int n = 2; n < 700; n++) { byte[] m = new byte[n]; for (int i = 0; i < n; i++) m[i] = (byte) (i * 7 & 0x7F); m[0] = (byte) 0xF0; m[n - 1] = (byte) 0xF7; for (long t : new long[] { 0, 127, 8191 }) all &= Arrays.equals(m, unpack(BleMidiSender.pack(m, 20, t))); }
     check("sysex of every length up to 700 survives packing", all);
     byte[] note = { (byte) 0x90, 60, 100 }; check("a note is one packet of 5", BleMidiSender.pack(note, 20, 5).size() == 1 && BleMidiSender.pack(note, 20, 5).get(0).length == 5);
-    BluetoothGatt theirs = new BluetoothGatt(), ours = new BluetoothGatt(); theirs.device = new BluetoothDevice(); theirs.device.next = ours; theirs.busy = true;
+    BluetoothGatt theirs = new BluetoothGatt(), ours = new BluetoothGatt(); theirs.device = new BluetoothDevice(); theirs.device.next = ours; ours.device = theirs.device; ours.readBusy = true;
     Plugin plugin = new Plugin(); plugin.a.put("X", new Out(theirs));
-    BleMidiSender.open(plugin, "X", null); check("not ready before MIDI is found", !BleMidiSender.send(note));
+    BleMidiSender.open(plugin, "X", null); check("not ready before MIDI is found", !BleMidiSender.ready());
     ours.callback.onConnectionStateChange(ours, 0, 2); ours.callback.onServicesDiscovered(ours, 0);
-    String l = log(); System.out.println("      " + l); check("says that the plugin's connection is busy", l.contains("busy (201)") && l.contains("ready"));
+    ours.readBusy = false; log(); check("a refused first read is tried again", ours.reads == 1 && !BleMidiSender.ready());
+    ours.callback.onCharacteristicRead(ours, null, 0); check("notifications come after the read", ours.notifies == 1 && !BleMidiSender.ready());
+    BleMidiSender.send(note); check("nothing leaves before that", ours.wrote.isEmpty());
+    ours.callback.onDescriptorWrite(ours, null, 0); check("then what waited leaves", BleMidiSender.ready() && ours.wrote.size() == 1);
+    ours.busy = false; ours.callback.onCharacteristicWrite(ours, null, 0); ours.wrote.clear();
+    String l = log(); System.out.println("      " + l); check("the log says so", l.contains("not paired"));
     byte[] request = new byte[31]; request[0] = (byte) 0xF0; request[30] = (byte) 0xF7; BleMidiSender.send(request); BleMidiSender.send(note);
     check("one write at a time", ours.wrote.size() == 1);
     for (int i = 0; i < 5; i++) { ours.busy = false; ours.callback.onCharacteristicWrite(ours, null, 0); }
     check("all sent, in order", ours.wrote.size() == 3 && Arrays.equals(unpack(ours.wrote.subList(0, 2)), request) && ours.wrote.get(2)[2] == (byte) 0x90); log();
     ours.busy = false; BleMidiSender.send(note); Thread.sleep(550); check("notices when Android never answers", log().contains("no answer"));
     ours.busy = false; ours.answer = 133; BleMidiSender.send(note); check("reports a refusal", log().contains("error 133"));
+    ours.answer = 0; ours.busy = false; check("pairs when asked", BleMidiSender.pair() && !BleMidiSender.pair()); log();
+    ours.device.bond = 12; l = log(); check("reads again once paired", l.contains("paired") && ours.reads == 2 && !BleMidiSender.ready());
+    ours.callback.onCharacteristicRead(ours, null, 0); ours.callback.onDescriptorWrite(ours, null, 0); check("ready again after pairing", BleMidiSender.ready() && !BleMidiSender.pair());
     ours.callback.onConnectionStateChange(ours, 8, 0); check("not ready once disconnected", !BleMidiSender.ready());
+    ours.callback.onConnectionStateChange(ours, 0, 2); ours.callback.onServicesDiscovered(ours, 0); ours.callback.onCharacteristicRead(ours, null, 0); ours.callback.onDescriptorWrite(ours, null, 0); check("comes back after a drop", BleMidiSender.ready());
+    for (int i = 0; i < 3; i++) ours.callback.onConnectionStateChange(ours, 8, 0); check("gives up in the end", !BleMidiSender.send(note));
     System.out.println(failed == 0 ? "All passed." : failed + " failed."); System.exit(failed); }
 }

@@ -4,6 +4,7 @@ import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
 import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.content.Context;
 import android.os.Build;
@@ -17,6 +18,9 @@ import java.util.UUID;
  * Sends Bluetooth MIDI over a connection of its own. The MIDI plugin still finds the device and
  * receives from it, but on the Quest 3 nothing it sends comes out, and it hides why. This keeps one
  * write under way at a time, waits for Android's answer, and puts every problem in a log.
+ *
+ * Before the first message it reads the MIDI channel and then switches notifications on, one after the
+ * other, as the Bluetooth MIDI rules ask. The plugin asks for both at once, so Android refuses its read.
  */
 public final class BleMidiSender {
     static final UUID SERVICE = UUID.fromString("03b80e5a-ede8-4b33-a751-6ce34ec4c700");
@@ -35,7 +39,13 @@ public final class BleMidiSender {
     private int writeType;
     private byte[] underWay;
     private long since;
-    private int sent, problems;
+    private int sent, problems, reconnects;
+    private BluetoothGattCharacteristic found; // the MIDI channel, before it is ready for use
+    private int step; // what we wait for: one of the STEP values
+    private boolean asked, pairing, down;
+    private long stepSince, pairingSince;
+    private static final int STEP_NONE = 0, STEP_READ = 1, STEP_NOTIFY = 2;
+    private static final UUID NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
     private BleMidiSender() { }
 
@@ -48,7 +58,6 @@ public final class BleMidiSender {
             Object output = BleMidiPackets.find(plugin, deviceId);
             BluetoothGatt theirs = output == null ? null : (BluetoothGatt) BleMidiPackets.fieldOf(output, BluetoothGatt.class);
             if (theirs == null) { log("no Bluetooth connection to copy"); return; }
-            tryTheirs(theirs, (BluetoothGattCharacteristic) BleMidiPackets.fieldOf(output, BluetoothGattCharacteristic.class));
             BleMidiSender s = new BleMidiSender();
             current = s;
             s.gatt = theirs.getDevice().connectGatt(context, false, s.callback, BluetoothDevice.TRANSPORT_LE);
@@ -69,11 +78,27 @@ public final class BleMidiSender {
         return current != null && current.midi != null;
     }
 
-    /** One whole MIDI message. False if there is no connection to send it on. */
+    /** One whole MIDI message. Waits in line while connecting. False if there is no connection to send it on. */
     public static synchronized boolean send(byte[] message) {
-        if (!ready()) return false;
+        if (current == null || current.down) return false;
+        if (current.queue.size() > 200) { current.problem("too much waiting to be sent, a message was dropped"); return true; }
         current.queue.addAll(pack(message, PACKET, System.currentTimeMillis()));
         current.pump();
+        return true;
+    }
+
+    /** Pairs with the device, for one that ignores messages from strangers. False if there is nothing to do. */
+    public static synchronized boolean pair() {
+        BleMidiSender s = current;
+        if (s == null || s.down || s.pairing || s.gatt == null) return false;
+        try {
+            BluetoothDevice d = s.gatt.getDevice();
+            if (d.getBondState() == BluetoothDevice.BOND_BONDED) { log("already paired"); return false; }
+            if (!d.createBond()) { log("Android refused to pair"); return false; }
+        } catch (Throwable t) { log("could not pair: " + t); return false; }
+        s.pairing = true;
+        s.pairingSince = System.currentTimeMillis();
+        log("pairing");
         return true;
     }
 
@@ -88,15 +113,6 @@ public final class BleMidiSender {
 
     private static void log(String line) {
         if (LOG.size() < 50) LOG.add(line);
-    }
-
-    /** One harmless byte (active sensing) the plugin's way, to learn what Android says to it. */
-    private static void tryTheirs(BluetoothGatt gatt, BluetoothGattCharacteristic c) {
-        if (c == null) return;
-        String answer;
-        try { answer = name(write(gatt, c, new byte[] { (byte) 0x80, (byte) 0x80, (byte) 0xFE }, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)); }
-        catch (Throwable t) { answer = t.toString(); }
-        log("the plugin's own connection answers: " + answer);
     }
 
     private static int write(BluetoothGatt gatt, BluetoothGattCharacteristic c, byte[] data, int type) {
@@ -124,7 +140,62 @@ public final class BleMidiSender {
         since = System.currentTimeMillis();
     }
 
+    private void next(int what) {
+        step = what;
+        asked = false;
+        stepSince = System.currentTimeMillis();
+        advance(stepSince);
+    }
+
+    // Reads the MIDI channel, then switches notifications on, then lets messages out. Android takes one
+    // request at a time and the plugin makes its own, so a refused request is tried again.
+    private void advance(long now) {
+        if (step == STEP_NONE) return;
+        try {
+            if (step == STEP_READ) {
+                if (!asked) asked = gatt.readCharacteristic(found);
+            } else if (!asked) {
+                BluetoothGattDescriptor d = found.getDescriptor(NOTIFY);
+                if (d == null) { log("no notifications on this device"); begin(); return; }
+                if (Build.VERSION.SDK_INT >= 33) asked = gatt.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == 0;
+                else { d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE); asked = gatt.writeDescriptor(d); }
+            }
+        } catch (Throwable t) { log("getting ready failed: " + t); asked = true; }
+        // Android may be pairing because of the read, and that can wait for the person.
+        long patience = bond() == BluetoothDevice.BOND_BONDING ? 30000 : 3000;
+        if (now - stepSince <= patience) return;
+        log((step == STEP_READ ? "the first read" : "switching notifications on") + (asked ? " got no answer" : " was refused"));
+        if (step == STEP_READ) next(STEP_NOTIFY); else begin();
+    }
+
+    private void begin() {
+        step = STEP_NONE;
+        midi = found;
+        int can = midi.getProperties();
+        log("ready (properties " + can + (writeType == BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE ? ", no confirmation, " : ", confirmed writes, ")
+            + (bond() == BluetoothDevice.BOND_BONDED ? "paired)" : "not paired)"));
+        pump();
+    }
+
+    private int bond() {
+        try { return gatt.getDevice().getBondState(); } catch (Throwable t) { return BluetoothDevice.BOND_NONE; }
+    }
+
+    private void watchPairing(long now) {
+        int bond = bond();
+        if (bond == BluetoothDevice.BOND_BONDED) {
+            pairing = false;
+            log("paired");
+            if (found != null && !down) { midi = null; underWay = null; next(STEP_READ); }
+        } else if (now - pairingSince > (bond == BluetoothDevice.BOND_BONDING ? 60000 : 3000)) {
+            pairing = false;
+            log("pairing failed");
+        }
+    }
+
     private void watch(long now) {
+        if (pairing) watchPairing(now);
+        advance(now);
         if (midi == null) return;
         if (underWay != null && now - since > NO_ANSWER_MS) {
             problem("a packet got no answer from Android");
@@ -160,7 +231,13 @@ public final class BleMidiSender {
                     if (!g.discoverServices()) log("Android refused to look for MIDI");
                 } else if (state == 0) {
                     midi = null;
+                    found = null;
+                    underWay = null;
+                    queue.clear();
+                    step = STEP_NONE;
                     log("disconnected, status " + status);
+                    down = ++reconnects > 3 || !g.connect(); // pairing can end a connection
+                    log(down ? "gave up on this connection" : "connecting again");
                 }
             }
         }
@@ -168,16 +245,35 @@ public final class BleMidiSender {
         @Override
         public void onServicesDiscovered(BluetoothGatt g, int status) {
             synchronized (BleMidiSender.class) {
-                if (current != BleMidiSender.this || midi != null) return;
+                if (current != BleMidiSender.this || found != null) return;
                 BluetoothGattService service = g.getService(SERVICE);
                 BluetoothGattCharacteristic c = service == null ? null : service.getCharacteristic(MIDI);
                 if (c == null) { log("no MIDI on this device, status " + status); return; }
                 int can = c.getProperties();
                 boolean quick = (can & BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) != 0;
                 writeType = quick ? BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE : BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT;
-                midi = c;
+                found = c;
                 g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
-                log("ready (properties " + can + (quick ? ", no confirmation" : ", confirmed writes") + ")");
+                next(STEP_READ);
+            }
+        }
+
+        @Override
+        @SuppressWarnings("deprecation") // the newer form calls this one
+        public void onCharacteristicRead(BluetoothGatt g, BluetoothGattCharacteristic c, int status) {
+            synchronized (BleMidiSender.class) {
+                if (current != BleMidiSender.this || step != STEP_READ) return;
+                log(status == 0 ? "first read ok" : "first read refused, status " + status);
+                next(STEP_NOTIFY);
+            }
+        }
+
+        @Override
+        public void onDescriptorWrite(BluetoothGatt g, BluetoothGattDescriptor d, int status) {
+            synchronized (BleMidiSender.class) {
+                if (current != BleMidiSender.this || step != STEP_NOTIFY) return;
+                if (status != 0) log("notifications refused, status " + status);
+                begin();
             }
         }
 

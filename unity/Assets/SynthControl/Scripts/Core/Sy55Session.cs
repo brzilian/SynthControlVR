@@ -34,6 +34,8 @@ namespace SynthControl.Core
         }
 
         public event Action<string> Log;
+        /// <summary>A search ended without an answer.</summary>
+        public event Action NotFound;
 
         /// <summary>The device number the SY55 answered on, 0 to 15, or -1.</summary>
         public int Device { get; private set; } = -1;
@@ -167,6 +169,7 @@ namespace SynthControl.Core
                 }
             }
             Say("No answer. Check: both MIDI cables, the SY55's Device Number isn't off, and the right port is chosen.");
+            NotFound?.Invoke();
         }
 
         void TakeAnswer()
