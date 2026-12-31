@@ -13,6 +13,16 @@ namespace SynthControl.EditorTools
         [MenuItem("Window/SynthControl/Connection Test")]
         static void Open() => GetWindow<ConnectionTestWindow>("Connection Test");
 
+        // The MIDI plugin keeps its manager between runs and finds no ports the second time, unless
+        // Unity reloads all code on Play.
+        [InitializeOnLoadMethod]
+        static void ReloadOnPlay()
+        {
+            if (EditorSettings.enterPlayModeOptions == EnterPlayModeOptions.None) return;
+            EditorSettings.enterPlayModeOptions = EnterPlayModeOptions.None;
+            Debug.Log("[SynthControl] Play now reloads all code. Without that, the MIDI plugin works only once.");
+        }
+
         void OnGUI()
         {
             if (!EditorApplication.isPlaying)

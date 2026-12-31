@@ -57,7 +57,7 @@ namespace SynthControl.Midi
             Log?.Invoke("Looking for Bluetooth MIDI. Choose the WIDI device in the list.");
             MidiManager.Instance.StartScanBluetoothMidiDevices(0);
 #else
-            Log?.Invoke("Bluetooth search works on the headset only. On the Mac, use the U6MIDI Pro by USB.");
+            Log?.Invoke("This button is for the headset. On the Mac, connect Bluetooth in Audio MIDI Setup, then it shows up here as a port.");
 #endif
         }
 
@@ -148,7 +148,13 @@ namespace SynthControl.Midi
         static string NameOf(string id)
         {
             string name = MidiManager.Instance.GetDeviceName(id);
-            return string.IsNullOrEmpty(name) ? id : name;
+            if (string.IsNullOrEmpty(name)) name = id;
+#if UNITY_EDITOR
+            // The Mac calls an interface's ports just "Port 1", so say whose port it is.
+            foreach (string more in new[] { MidiManager.Instance.GetProductId(id), MidiManager.Instance.GetVendorId(id) })
+                if (!string.IsNullOrEmpty(more) && !name.Contains(more)) name += " / " + more;
+#endif
+            return name;
         }
 
         static bool IsPreferred(string id)
