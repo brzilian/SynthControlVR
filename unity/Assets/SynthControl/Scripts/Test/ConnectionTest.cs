@@ -34,9 +34,12 @@ namespace SynthControl.Test
         readonly List<string> _lines = new List<string>();
         MidiPluginLink _link;
         Sy55Session _session;
-        HandTips _hands;
+        Pointers _pointers;
         Transform _panel;
-        TextMeshPro _status, _log;
+        readonly Transform[] _tipDots = new Transform[2], _rayDots = new Transform[2];
+        readonly bool[] _wasHeld = new bool[2];
+        TextMeshPro _status, _tracking, _log;
+        string _lastTracking = "";
         MaterialPropertyBlock _props;
         string _file;
         readonly PanelKeeper _keeper = new PanelKeeper();
@@ -55,7 +58,7 @@ namespace SynthControl.Test
         {
             _file = Path.Combine(Application.persistentDataPath, "connection-test.txt");
             _props = new MaterialPropertyBlock();
-            _hands = gameObject.AddComponent<HandTips>();
+            _pointers = gameObject.AddComponent<Pointers>();
             // Made switched off, so that its log is connected before it starts.
             var midi = new GameObject("MIDI");
             midi.SetActive(false);
@@ -97,13 +100,32 @@ namespace SynthControl.Test
         {
             _panel = new GameObject("Panel").transform;
             Block("Back", new Vector3(0, 0, 0.012f), new Vector3(0.50f, 0.34f, 0.008f), new Color(0.07f, 0.07f, 0.09f));
-            _status = Label("Status", new Vector3(0, 0.146f, 0), new Vector2(0.46f, 0.02f), 0.006f, TextAlignmentOptions.Left);
-            _log = Label("Log", new Vector3(0, 0.045f, 0), new Vector2(0.46f, 0.165f), 0.005f, TextAlignmentOptions.BottomLeft);
+            _status = Label("Status", new Vector3(0, 0.152f, 0), new Vector2(0.46f, 0.02f), 0.006f, TextAlignmentOptions.Left);
+            _tracking = Label("Tracking", new Vector3(0, 0.136f, 0), new Vector2(0.46f, 0.016f), 0.005f, TextAlignmentOptions.Left);
+            _tracking.color = new Color(0.56f, 0.89f, 0.91f);
+            _log = Label("Log", new Vector3(0, 0.04f, 0), new Vector2(0.46f, 0.165f), 0.005f, TextAlignmentOptions.BottomLeft);
             foreach (var b in _buttons)
             {
                 b.Body = Block(b.Label, new Vector3(b.At.x, b.At.y, 0.004f), new Vector3(ButtonW, ButtonH, 0.008f), Color.gray);
                 Label(b.Label, new Vector3(b.At.x, b.At.y, -0.001f), new Vector2(ButtonW, ButtonH), 0.005f, TextAlignmentOptions.Center).text = b.Label;
             }
+            for (int i = 0; i < 2; i++)
+            {
+                _tipDots[i] = Dot("Fingertip", 0.012f, new Color(0.56f, 0.89f, 0.91f));
+                _rayDots[i] = Dot("Pointer", 0.008f, Color.white);
+            }
+        }
+
+        Transform Dot(string label, float size, Color color)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            go.name = label;
+            go.transform.localScale = new Vector3(size, size, size);
+            var r = go.GetComponent<Renderer>();
+            if (material != null) r.sharedMaterial = material;
+            Paint(r, color);
+            go.SetActive(false);
+            return go.transform;
         }
 
         Renderer Block(string label, Vector3 at, Vector3 size, Color color)
@@ -143,22 +165,66 @@ namespace SynthControl.Test
         {
             _session.Tick(Time.realtimeSinceStartupAsDouble);
             Place();
+            var over = new Button[2]; // what each ray points at
+            for (int i = 0; i < 2; i++) over[i] = Point(i);
             foreach (var b in _buttons)
             {
+                bool hover = b == over[0] || b == over[1];
                 for (int i = 0; i < 2; i++)
                 {
-                    if (_hands.Tips[i] is Vector3 tip)
+                    if (_pointers.Sides[i].Tip is Vector3 tip)
                     {
                         var p = _panel.InverseTransformPoint(tip);
-                        bool inside = Mathf.Abs(p.x - b.At.x) <= ButtonW / 2f && Mathf.Abs(p.y - b.At.y) <= ButtonH / 2f;
-                        if (b.Fingers[i].Step(-p.z - TipRadius, inside)) Press(b);
+                        float height = -p.z - TipRadius;
+                        bool inside = On(b, p.x, p.y);
+                        hover |= inside && height > PressTracker.PressAt && height < 0.05f;
+                        if (b.Fingers[i].Step(height, inside)) Press(b);
                     }
                     else b.Fingers[i].Step(0, false);
                 }
                 bool usable = !_session.Busy || b.Label == "Stop";
-                Paint(b.Body, Time.unscaledTime < b.LitUntil ? new Color(0.56f, 0.89f, 0.91f) : usable ? new Color(0.24f, 0.25f, 0.29f) : new Color(0.12f, 0.12f, 0.14f));
+                Paint(b.Body, Time.unscaledTime < b.LitUntil ? new Color(0.56f, 0.89f, 0.91f) : !usable ? new Color(0.12f, 0.12f, 0.14f)
+                    : hover ? new Color(0.30f, 0.45f, 0.50f) : new Color(0.24f, 0.25f, 0.29f));
             }
             _status.text = StatusLine;
+            if (_pointers.Status == _lastTracking) return;
+            _tracking.text = _lastTracking = _pointers.Status;
+            Note(_lastTracking);
+        }
+
+        static bool On(Button b, float x, float y) => Mathf.Abs(x - b.At.x) <= ButtonW / 2f && Mathf.Abs(y - b.At.y) <= ButtonH / 2f;
+
+        // Shows where this side's finger is and where it points, and presses on a pinch or trigger.
+        Button Point(int i)
+        {
+            var s = _pointers.Sides[i];
+            _tipDots[i].gameObject.SetActive(s.Tip.HasValue);
+            bool touching = false;
+            if (s.Tip is Vector3 tip)
+            {
+                _tipDots[i].position = tip;
+                // Close to the panel you touch it; a ray as well would press something else.
+                touching = -_panel.InverseTransformPoint(tip).z < 0.08f;
+            }
+
+            Button over = null;
+            bool hit = false;
+            if (s.HasRay && !touching)
+            {
+                var from = _panel.InverseTransformPoint(s.From);
+                var to = _panel.InverseTransformPoint(s.From + s.Along);
+                hit = PanelRay.Hit(new System.Numerics.Vector3(from.x, from.y, from.z), new System.Numerics.Vector3(to.x - from.x, to.y - from.y, to.z - from.z), out float x, out float y)
+                    && Mathf.Abs(x) < 0.25f && Mathf.Abs(y) < 0.17f;
+                if (hit)
+                {
+                    _rayDots[i].position = _panel.TransformPoint(new Vector3(x, y, -0.004f));
+                    foreach (var b in _buttons) if (On(b, x, y)) over = b;
+                }
+            }
+            _rayDots[i].gameObject.SetActive(hit);
+            if (s.Held && !_wasHeld[i] && over != null) Press(over);
+            _wasHeld[i] = s.Held;
+            return over;
         }
 
         string StatusLine => (_link.HasOutput ? _link.OutputName : "No MIDI port") + "  |  "

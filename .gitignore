@@ -29,3 +29,7 @@ tools/*/obj/
 
 # The temporary project from the setup guide.
 /SynthTemp/
+
+/unity/.utmp/
+/unity/*_BackUpThisFolder_ButDontShipItWithYourGame/
+/unity/*_BurstDebugInformation_DoNotShip/

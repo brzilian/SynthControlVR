@@ -43,6 +43,9 @@ namespace SynthControl.Midi
         public void FindBluetooth()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
+#if !FEATURE_ANDROID_COMPANION_DEVICE
+            Log?.Invoke("This build lacks FEATURE_ANDROID_COMPANION_DEVICE, so the Quest may find nothing. Add it to the build profile.");
+#endif
             Log?.Invoke("Looking for Bluetooth MIDI. Choose the WIDI device in the list.");
             MidiManager.Instance.StartScanBluetoothMidiDevices(0);
 #else

@@ -41,9 +41,12 @@ its `unity` folder, so there are no scripts to copy.
 5. In Unity Hub, **Add > Add project from disk** and choose the `unity` folder in `SynthControlVR`. Open that one from now
    on. Once it works, you can delete `SynthTemp`. Then do **steps 4 to 8 of part 5** and **steps 1 to 4 of
    part 6** in the [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with
-   two differences: leave **Hand Tracking Frequency** on **Low**, not High, and ignore **Internet Access**.
+   three differences: leave **Hand Tracking Frequency** on **Low**, not High, set **Hand Tracking Support** to
+   **Controllers And Hands**, and ignore **Internet Access**.
 6. **Project Settings > Player > Android > Other Settings > Scripting Define Symbols**: add
    `FEATURE_ANDROID_COMPANION_DEVICE` and press Apply. The plugin uses it to find Bluetooth on the Quest.
+   **If you build with a Meta Quest build profile that has its own Player settings**, add it there instead: select the
+   profile in **File > Build Profiles** and use the Player settings shown in it. It doesn't read the project's.
 7. In the same place, check that **Application Entry Point** is **GameActivity** only.
 8. In the scene, **GameObject > Create Empty**, name it `Connection Test`, and add the **ConnectionTest**
    component. Its **Material** fills in by itself with `Lit`. Save the scene and add it in **File > Build Profiles**.
@@ -69,7 +72,9 @@ This checks the cables and the SY55 before Bluetooth comes into it.
 2. Disconnect it from the Mac and phone, and close those apps. It only takes one connection.
 3. Move the SY55's cables to the H4MIDI WC.
 4. Connect the Quest by USB, **Build And Run**, then unplug it. Allow the permissions it asks for.
-5. The panel settles in front of you after a moment, and comes back if you turn or walk away. Press buttons with an index finger, straight in.
+5. The panel settles in front of you after a moment, and comes back if you turn or walk away. Press
+   buttons with an index finger, straight in, or point and pinch. A controller works too: point and pull the
+   trigger. The blue line on the panel says what is being tracked.
 6. Press **Find Bluetooth** and choose the WIDI device in the system's list. When the log says
    *Sending to*, press **Find SY55**, and go on as on the Mac.
 
@@ -93,11 +98,13 @@ adb pull /sdcard/Android/data/com.example.app/files/connection-test.txt
 | What you see | Try |
 | --- | --- |
 | Compile errors in `MidiPluginLink.cs` | The plugin isn't imported, or changed its functions. Note the first error |
-| Compile errors in `HandTips.cs` | The Meta Interaction SDK isn't installed |
+| Compile errors in `Pointers.cs` | The Meta Interaction SDK isn't installed |
 | The app closes at once on the Quest | Check the plugin version and the entry point in part 2 |
 | No list opens, or the WIDI device isn't in it | Force Peripheral, and disconnect every other device. Check the define symbol, then build again |
 | *No answer* on the Quest, but it worked on the Mac | The routing in HxMIDI Tools, in both directions |
 | Cutoff works, but *No answer* or failed reads | The cable from the SY55's MIDI OUT |
+| The blue line says *no hand in the scene* | The Interaction SDK rig is missing from the scene, LiveVR setup part 6, step 3 |
+| It says *not tracked* | Put the controllers down and hold your hands in view. Check that hand tracking is on in the headset's settings |
 | Pink or missing blocks | Set **Material** on ConnectionTest to URP's `Lit` |
 | No text on the panel | **Window > TextMeshPro > Import TMP Essential Resources** |
 | The panel isn't in front of you | Look around for a second or two: it comes back. If it doesn't, send the log |

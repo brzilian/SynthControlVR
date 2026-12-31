@@ -6,15 +6,15 @@ namespace UnityEngine {
   public class Component : Object { public GameObject gameObject; public Transform transform; }
   public class Behaviour : Component { public bool enabled, isActiveAndEnabled; }
   public class MonoBehaviour : Behaviour { }
-  public class GameObject : Object { public GameObject(string n) { } public Transform transform; public T AddComponent<T>() where T : Component => default; public T GetComponent<T>() => default; public void SetActive(bool b) { } public static GameObject CreatePrimitive(PrimitiveType t) => null; }
-  public enum PrimitiveType { Cube }
-  public class Transform : Component { public Vector3 position, localPosition, localScale, forward; public void SetParent(Transform p, bool w) { } public Vector3 InverseTransformPoint(Vector3 p) => p; public void SetPositionAndRotation(Vector3 p, Quaternion q) { } }
+  public class GameObject : Object { public GameObject(string n) { } public Transform transform; public GameObject gameObject; public T AddComponent<T>() where T : Component => default; public T GetComponent<T>() => default; public void SetActive(bool b) { } public static GameObject CreatePrimitive(PrimitiveType t) => null; }
+  public enum PrimitiveType { Cube, Sphere }
+  public class Transform : Component { public Vector3 position, localPosition, localScale, forward; public Quaternion rotation; public Vector3 TransformPoint(Vector3 p) => p; public void SetParent(Transform p, bool w) { } public Vector3 InverseTransformPoint(Vector3 p) => p; public void SetPositionAndRotation(Vector3 p, Quaternion q) { } }
   public class RectTransform : Transform { public Vector2 sizeDelta; }
   public struct Vector2 { public float x, y; public Vector2(float x, float y) { this.x = x; this.y = y; } }
-  public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 up; public float sqrMagnitude => 0; public Vector3 normalized => this; public static Vector3 ProjectOnPlane(Vector3 a, Vector3 b) => a; public static Vector3 operator +(Vector3 a, Vector3 b) => a; public static Vector3 operator -(Vector3 a, Vector3 b) => a; public static Vector3 operator *(Vector3 a, float b) => a; }
-  public struct Quaternion { public static Quaternion LookRotation(Vector3 f, Vector3 u) => default; }
-  public struct Pose { public Vector3 position; }
-  public struct Color { public Color(float r, float g, float b) { } public static Color gray; }
+  public struct Vector3 { public float x, y, z; public Vector3(float x, float y, float z) { this.x = x; this.y = y; this.z = z; } public static Vector3 up, forward; public float sqrMagnitude => 0; public Vector3 normalized => this; public static Vector3 ProjectOnPlane(Vector3 a, Vector3 b) => a; public static Vector3 operator +(Vector3 a, Vector3 b) => a; public static Vector3 operator -(Vector3 a, Vector3 b) => a; public static Vector3 operator *(Vector3 a, float b) => a; }
+  public struct Quaternion { public static Quaternion LookRotation(Vector3 f, Vector3 u) => default; public static Vector3 operator *(Quaternion q, Vector3 v) => v; }
+  public struct Pose { public Vector3 position; public Quaternion rotation; }
+  public struct Color { public Color(float r, float g, float b) { } public static Color gray, white; }
   public struct Rect { public Rect(float x, float y, float w, float h) { } }
   public static class Mathf { public static float Abs(float f) => f; }
   public static class Time { public static float unscaledTime; public static double realtimeSinceStartupAsDouble; }
@@ -30,7 +30,9 @@ namespace UnityEngine {
 }
 namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
 namespace TMPro { public enum TextAlignmentOptions { Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
-namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } } }
+namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); bool GetPointerPose(out UnityEngine.Pose pose); bool GetIndexFingerIsPinching(); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } public bool GetPointerPose(out UnityEngine.Pose p) { p = default; return false; } public bool GetIndexFingerIsPinching() => false; } }
+public class OVRCameraRig : UnityEngine.MonoBehaviour { public UnityEngine.Transform trackingSpace { get; private set; } }
+public static class OVRInput { [Flags] public enum Controller { Active, LTouch = 1, RTouch = 2 } public enum Axis1D { PrimaryIndexTrigger = 1 } public static bool IsControllerConnected(Controller c) => false; public static bool GetControllerPositionTracked(Controller c) => false; public static UnityEngine.Vector3 GetLocalControllerPosition(Controller c) => default; public static UnityEngine.Quaternion GetLocalControllerRotation(Controller c) => default; public static float Get(Axis1D a, Controller c = Controller.Active) => 0; }
 namespace jp.kshoji.unity.midi {
   public interface IMidiDeviceEventHandler { void OnMidiInputDeviceAttached(string deviceId); void OnMidiOutputDeviceAttached(string deviceId); void OnMidiInputDeviceDetached(string deviceId); void OnMidiOutputDeviceDetached(string deviceId); }
   public interface IMidiSystemExclusiveEventHandler { void OnMidiSystemExclusive(string deviceId, int group, byte[] systemExclusive); }

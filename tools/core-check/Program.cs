@@ -123,6 +123,10 @@ static class Program
             Look(4, real, -fwd); Check("panel: turn round and it follows", k.Position.Z < real.Z);
             Check("panel: looking straight up gives no nonsense", Look(4, real, V.UnitY) > 0 && Near(real));
         }
+        {
+            Check("ray: hits where it points", PanelRay.Hit(new V(0.1f, 0, -0.5f), V.Normalize(new V(0, 0.1f, 0.5f)), out float x, out float y) && Math.Abs(x - 0.1f) < 0.001f && Math.Abs(y - 0.1f) < 0.001f);
+            Check("ray: not from behind, not pointing away", !PanelRay.Hit(new V(0, 0, 0.1f), V.UnitZ, out _, out _) && !PanelRay.Hit(new V(0, 0, -0.5f), -V.UnitZ, out _, out _));
+        }
         Console.WriteLine(_failed == 0 ? "All passed." : _failed + " failed.");
         return _failed;
     }
