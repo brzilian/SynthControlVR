@@ -69,6 +69,9 @@ static class Program
         var mean = seen.Average();
         Check("marker: averages separate sightings, not frames", seen.Count == 5 && calls > 40 && Close(mean.At, marker.At, 0.001f) && RigidPose.Angle(mean, marker) < 0.1f && seen.Spread < 0.003f);
         seen = new MarkerSightings(); Check("marker: one sighting is enough if it never changes", !seen.Add(0, marker) && !seen.Add(2.9, marker) && seen.Add(3.1, marker) && seen.Count == 1);
+        seen = new MarkerSightings(); done = false; var off = new RigidPose(marker.At + new V(0.4f, 0.3f, -0.3f), marker.Turn); int n = 0;
+        while (!done) { var p = n < 2 ? off : marker; done = seen.Add(n * 0.1, new RigidPose(p.At + V.UnitX * n * 0.0002f, p.Turn)); n++; }
+        Check("marker: first sightings half a meter off are ignored", n == 7 && seen.Count == 5 && seen.Ignored == 2 && Close(seen.Average().At, marker.At, 0.002f) && seen.Spread < 0.001f);
         var d = new DriftLog(); for (int i = 0; i < 9; i++) d.Add(0.004f);
         Check("drift: nine checks aren't enough", d.Summary.StartsWith("NOT YET")); d.Add(0.0095f); Check("drift: " + d.Summary, d.Summary.StartsWith("PASS"));
         d.Add(0.011f); Check("drift: one over 1 cm fails", d.Summary.StartsWith("NOT YET"));

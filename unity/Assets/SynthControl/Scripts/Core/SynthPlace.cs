@@ -46,41 +46,54 @@ namespace SynthControl.Core
         }
     }
 
-    /// <summary>Collects sightings of the marker and gives their average.</summary>
+    /// <summary>
+    /// Collects sightings of the marker until enough of them agree, and gives the average of those. Right
+    /// after it starts looking, the Quest can report a place that is more than half a meter off.
+    /// </summary>
     public sealed class MarkerSightings
     {
+        public const float Near = 0.010f;
         const int Enough = 5;
         const double Patience = 3; // s, for a headset that reports a still marker only once
 
         readonly List<RigidPose> _seen = new List<RigidPose>();
-        double _first = -1;
+        double _lastChange;
 
-        public int Count => _seen.Count;
-        /// <summary>The farthest sighting from the average, in meters.</summary>
+        /// <summary>How many agree with the latest one.</summary>
+        public int Count => Agreeing().Count;
+        public int Ignored => _seen.Count - Count;
+        /// <summary>The farthest of those that count from their average, in meters.</summary>
         public float Spread { get; private set; }
+        public IReadOnlyList<RigidPose> All => _seen;
 
         /// <returns>True once there are enough.</returns>
         public bool Add(double now, RigidPose pose)
         {
-            if (_first < 0) _first = now;
-            if (_seen.Count == 0 || Differs(_seen[_seen.Count - 1], pose)) _seen.Add(pose);
-            return _seen.Count >= Enough || now - _first >= Patience;
+            if (_seen.Count == 0 || Differs(_seen[_seen.Count - 1], pose))
+            {
+                _seen.Add(pose);
+                _lastChange = now;
+            }
+            return Count >= Enough || now - _lastChange >= Patience;
         }
+
+        List<RigidPose> Agreeing() => _seen.FindAll(p => Vector3.Distance(p.At, _seen[_seen.Count - 1].At) <= Near);
 
         static bool Differs(RigidPose a, RigidPose b) => a.At != b.At || a.Turn != b.Turn;
 
         public RigidPose Average()
         {
+            var some = Agreeing();
             var at = Vector3.Zero;
             var turn = new Quaternion(0, 0, 0, 0);
-            foreach (var p in _seen)
+            foreach (var p in some)
             {
                 at += p.At;
-                turn += Quaternion.Dot(p.Turn, _seen[0].Turn) < 0 ? -p.Turn : p.Turn; // both signs mean the same turn
+                turn += Quaternion.Dot(p.Turn, some[0].Turn) < 0 ? -p.Turn : p.Turn; // both signs mean the same turn
             }
-            at /= _seen.Count;
+            at /= some.Count;
             Spread = 0;
-            foreach (var p in _seen) Spread = Math.Max(Spread, Vector3.Distance(p.At, at));
+            foreach (var p in some) Spread = Math.Max(Spread, Vector3.Distance(p.At, at));
             return new RigidPose(at, turn);
         }
     }

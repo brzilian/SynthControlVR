@@ -43,7 +43,7 @@ namespace SynthControl.Test
         Transform _panel;
         readonly Transform[] _tipDots = new Transform[2], _rayDots = new Transform[2];
         readonly bool[] _wasHeld = new bool[2];
-        TextMeshPro _status, _tracking, _log;
+        TextMeshPro _status, _tracking, _log, _prompt;
         string _lastTracking = "";
         MaterialPropertyBlock _props;
         string _file;
@@ -96,6 +96,7 @@ namespace SynthControl.Test
             _anchor.pointers = _pointers;
             _anchor.material = material;
             _anchor.Log += Write;
+            _anchor.Note += Note;
             Add("Find\nmarker", _anchor.FindMarker);
             Add("Touch\ncorners", _anchor.TouchCorners);
             Add("Check\ndrift", _anchor.Check);
@@ -127,6 +128,8 @@ namespace SynthControl.Test
             _tracking = Label("Tracking", new Vector3(0, 0.136f, 0), new Vector2(0.52f, 0.016f), 0.005f, TextAlignmentOptions.Left);
             _tracking.color = new Color(0.56f, 0.89f, 0.91f);
             _log = Label("Log", new Vector3(0, 0.04f, 0), new Vector2(0.52f, 0.165f), 0.005f, TextAlignmentOptions.BottomLeft);
+            _prompt = Label("Prompt", new Vector3(0, 0, 0), new Vector2(0.4f, 0.06f), 0.010f, TextAlignmentOptions.Center);
+            _prompt.transform.SetParent(null, false);
             foreach (var b in _buttons)
             {
                 b.Body = Block(b.Label, new Vector3(b.At.x, b.At.y, 0.004f), new Vector3(ButtonW, ButtonH, 0.008f), Color.gray);
@@ -273,6 +276,9 @@ namespace SynthControl.Test
                 return;
             }
             var h = cam.transform.position;
+            _prompt.text = _anchor.Prompt ?? "";
+            var ahead = h + cam.transform.forward * 0.6f + Vector3.up * 0.09f; // a little above where you look
+            _prompt.transform.SetPositionAndRotation(ahead, Quaternion.LookRotation(ahead - h, Vector3.up));
             if (_anchor.Synth != null)
             {
                 // Above the back of the synth, facing you as you were when it was placed.

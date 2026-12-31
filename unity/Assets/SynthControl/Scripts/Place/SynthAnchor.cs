@@ -25,6 +25,10 @@ namespace SynthControl.Place
         public Material material;
 
         public event Action<string> Log;
+        /// <summary>Details for the file only.</summary>
+        public event Action<string> Note;
+        /// <summary>What to do now, to show in front of the eyes. Null when there is nothing to do.</summary>
+        public string Prompt { get; private set; }
 
         /// <summary>The synth, once it is placed. Its origin is the middle of the top front edge.</summary>
         public Transform Synth { get; private set; }
@@ -44,6 +48,8 @@ namespace SynthControl.Place
         RigidPose _marker;    // in the world, as last seen
         RigidPose? _inMarker; // the synth, from the marker
         System.Numerics.Vector3 _left;
+        GameObject _leftDot;
+        const float SameCorner = 0.3f;
         Vector2 _markerSize = new Vector2(0.06f, 0.06f);
 
         static double Now => Time.realtimeSinceStartupAsDouble;
@@ -175,6 +181,10 @@ namespace SynthControl.Place
         void Update()
         {
             RememberTips();
+            Prompt = _step == Step.TouchLeft ? "Touch the front LEFT corner.\nPinch with your other hand."
+                : _step == Step.TouchRight ? "Now the front RIGHT corner.\nPinch with your other hand."
+                : _step == Step.Seek ? "Look at the marker" : null;
+            if (_leftDot != null && _step != Step.TouchRight) Destroy(_leftDot);
             switch (_step)
             {
                 case Step.Permission:
@@ -208,6 +218,8 @@ namespace SynthControl.Place
                 if (!_sightings.Add(Now, new RigidPose(N(t.TransformPoint(middle)), N(t.rotation)))) return;
                 Scan(false);
                 _marker = _sightings.Average();
+                foreach (var p in _sightings.All)
+                    Note?.Invoke("  marker seen at " + Mm(p.At.X) + ", " + Mm(p.At.Y) + ", " + Mm(p.At.Z));
                 Seen();
                 return;
             }
@@ -219,7 +231,8 @@ namespace SynthControl.Place
 
         void Seen()
         {
-            string how = _sightings.Count + (_sightings.Count == 1 ? " sighting" : " sightings, up to " + DriftLog.Mm(_sightings.Spread) + " apart");
+            string how = _sightings.Count + (_sightings.Count == 1 ? " sighting" : " sightings within " + DriftLog.Mm(_sightings.Spread))
+                + (_sightings.Ignored == 0 ? "" : ", " + _sightings.Ignored + " wrong ones ignored");
             if (_checking) { _step = Step.Idle; Compare(how); return; }
             Say("Marker found: " + (_markerSize.x * 100).ToString("0.0") + " x " + (_markerSize.y * 100).ToString("0.0") + " cm, " + how + ".");
             if (_inMarker.HasValue) { Put(_marker.Then(_inMarker.Value)); return; }
@@ -274,10 +287,12 @@ namespace SynthControl.Place
                 {
                     _left = corner;
                     _step = Step.TouchRight;
+                    _leftDot = Dot(corner);
                     Say("Now the top front RIGHT corner, the same way.");
                     return;
                 }
                 float width = System.Numerics.Vector3.Distance(_left, corner);
+                if (width < SameCorner) { Say("That is still the left corner. Move to the RIGHT one, then pinch."); continue; }
                 if (Math.Abs(width - SynthPlace.Width) > SynthPlace.WidthTolerance)
                 {
                     _step = Step.TouchLeft;
@@ -400,6 +415,16 @@ namespace SynthControl.Place
             }
         }
 
+        GameObject Dot(System.Numerics.Vector3 at)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            Destroy(go.GetComponent<Collider>());
+            go.transform.position = U(at);
+            go.transform.localScale = new Vector3(0.012f, 0.012f, 0.012f);
+            Paint(go.GetComponent<Renderer>(), new Color(1f, 0.7f, 0.2f));
+            return go;
+        }
+
         void Bar(Transform parent, Vector3 a, Vector3 b, Color color)
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -409,7 +434,11 @@ namespace SynthControl.Place
             const float thin = 0.0015f;
             var along = b - a;
             go.transform.localScale = new Vector3(Mathf.Abs(along.x) + thin, Mathf.Abs(along.y) + thin, Mathf.Abs(along.z) + thin);
-            var r = go.GetComponent<Renderer>();
+            Paint(go.GetComponent<Renderer>(), color);
+        }
+
+        void Paint(Renderer r, Color color)
+        {
             if (material != null) r.sharedMaterial = material;
             r.GetPropertyBlock(_props);
             _props.SetColor("_BaseColor", color);

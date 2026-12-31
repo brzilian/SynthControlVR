@@ -18,6 +18,7 @@ nothing to add in Unity.
 3. Look at the marker from about 50 cm, until the log says *Marker found*.
 4. Put one index fingertip on the SY55's **top front left corner**. Hold it there and **pinch with the other
    hand**. Then do the same on the **top front right corner**.
+   A small amber ball marks the left corner once the app has it.
 5. An outline appears on the synth, an amber square on the marker, and the panel moves above the synth.
 
 The corners are only needed once. After that, *Find marker* is enough. The outline is a plain box with
