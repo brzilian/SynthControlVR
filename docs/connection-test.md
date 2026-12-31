@@ -25,22 +25,22 @@ its `unity` folder, so there are no scripts to copy.
    git clone https://github.com/brzilian/SynthControlVR.git
    ```
 
-2. In Unity Hub, make a new project called `SynthTemp` in `~/Dev`, from the **Universal 3D** template. When it
-   has opened, quit Unity. Hub can't make a project in a folder that already has files, so this one is moved in:
+2. In Unity Hub, make a new project called `SynthTemp` in `~/Dev`, from the **Universal 3D** template. Hub can't
+   make a project in a folder that already has files, so this one is moved in later.
+3. Install both packages in it, from **Package Manager > My Assets**:
+   - **Meta XR All-in-One SDK**
+   - **MIDI Plugin for Mobile and Desktop**, **2.0.3 or newer**: older ones crash on Quest 3 with Unity 6. Leave it
+     in `Assets/MIDI`, because that folder is kept out of git.
+4. Quit Unity, then merge the project into the repo:
 
    ```zsh
    ditto ~/Dev/SynthTemp ~/Dev/SynthControlVR/unity
    ```
 
-3. In Unity Hub, **Add > Add project from disk** and choose `~/Dev/SynthControlVR/unity`. Open that one from now
-   on. You can delete `SynthTemp`.
-4. Do **steps 3 to 8 of part 5** and **steps 1 to 4 of part 6** in the
-   [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with two differences:
-   leave **Hand Tracking Frequency** on **Low**, not High, and ignore **Internet Access**. Red errors in
-   `MidiPluginLink.cs` and `HandTips.cs` are normal until the two packages they need are in, so do step 5 here
-   right after installing the Meta SDK.
-5. Import the **MIDI Plugin for Mobile and Desktop** from **Package Manager > My Assets**. Leave it in `Assets/MIDI`:
-   that folder is kept out of git. Check that it is **2.0.3 or newer**: older ones crash on Quest 3 with Unity 6.
+5. In Unity Hub, **Add > Add project from disk** and choose `~/Dev/SynthControlVR/unity`. Open that one from now
+   on. Once it works, you can delete `SynthTemp`. Then do **steps 4 to 8 of part 5** and **steps 1 to 4 of
+   part 6** in the [LiveVR setup](https://github.com/brzilian/LiveVR/blob/main/docs/setup.md#5-unity-project), with
+   two differences: leave **Hand Tracking Frequency** on **Low**, not High, and ignore **Internet Access**.
 6. **Project Settings > Player > Android > Other Settings > Scripting Define Symbols**: add
    `FEATURE_ANDROID_COMPANION_DEVICE` and press Apply. The plugin uses it to find Bluetooth on the Quest.
 7. In the same place, check that **Application Entry Point** is **GameActivity** only.
