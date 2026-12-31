@@ -39,7 +39,8 @@ namespace SynthControl.Test
         TextMeshPro _status, _log;
         MaterialPropertyBlock _props;
         string _file;
-        float _settledAt = -1f;
+        readonly PanelKeeper _keeper = new PanelKeeper();
+        bool _cameraMissing;
 
 #if UNITY_EDITOR
         void OnValidate()
@@ -170,31 +171,47 @@ namespace SynthControl.Test
             b.Do();
         }
 
-        // Low and close, tipped back. It follows the head for the first 2 seconds of tracking, then stays.
+        // Low and close, tipped back.
         void Place()
         {
             var cam = Camera.main;
-            if (cam == null || (_settledAt > 0f && Time.unscaledTime > _settledAt)) return;
-            var head = cam.transform;
-            if (_settledAt < 0f && (Application.isEditor || head.position.sqrMagnitude > 0.01f)) _settledAt = Time.unscaledTime + 2f;
-            var ahead = Vector3.ProjectOnPlane(head.forward, Vector3.up);
-            if (ahead.sqrMagnitude < 0.001f) return;
-            ahead = ahead.normalized;
-            var at = head.position + ahead * 0.45f + Vector3.up * -0.20f;
-            _panel.SetPositionAndRotation(at, Quaternion.LookRotation(at - head.position, Vector3.up));
+            if (cam == null)
+            {
+                if (!_cameraMissing) Note("No camera tagged MainCamera: the panel can't be placed.");
+                _cameraMissing = true;
+                return;
+            }
+            var h = cam.transform.position;
+            var f = cam.transform.forward;
+            bool move = _keeper.Step(Time.realtimeSinceStartupAsDouble, new System.Numerics.Vector3(h.x, h.y, h.z), new System.Numerics.Vector3(f.x, f.y, f.z));
+            if (_keeper.Reason != null)
+                Note("Panel came to you: " + _keeper.Reason + ". Head at " + h.x.ToString("0.00") + ", " + h.y.ToString("0.00") + ", " + h.z.ToString("0.00") + ", camera " + cam.name + ".");
+            if (!move) return;
+            var at = new Vector3(_keeper.Position.X, _keeper.Position.Y, _keeper.Position.Z);
+            _panel.SetPositionAndRotation(at, Quaternion.LookRotation(at - h, Vector3.up));
         }
 
         void OnApplicationPause(bool paused)
         {
-            if (!paused) _settledAt = -1f; // headset back on: come to where you are now
+            if (_file == null) return; // Unity also calls this before Start
+            Note(paused ? "App paused." : "App resumed.");
+            if (!paused) _keeper.Restart(); // headset back on: come to where you are now
         }
+
+        void OnApplicationQuit() => Note("App closing.");
 
         void Write(string line)
         {
-            Debug.Log("[SynthControl] " + line);
+            Note(line);
             _lines.Add(line);
             if (_lines.Count > LogLines) _lines.RemoveAt(0);
             if (_log != null) _log.text = string.Join("\n", _lines);
+        }
+
+        /// <summary>For the file and Unity's console only, not the panel.</summary>
+        void Note(string line)
+        {
+            Debug.Log("[SynthControl] " + line);
             try { File.AppendAllText(_file, DateTime.Now.ToString("HH:mm:ss.fff ") + line + "\n"); }
             catch (IOException) { } // the panel still shows it
         }

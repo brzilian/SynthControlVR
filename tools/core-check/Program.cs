@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using SynthControl.Core;
+using V = System.Numerics.Vector3;
 
 // A stand-in SY55, written from the MIDI Data Format and not from the app's own code, so that a
 // mistake in one doesn't hide in the other. Bytes take their real time on a 31,250 baud cable.
@@ -106,6 +107,21 @@ static class Program
             var p = new PressTracker();
             Check("press: needs to come from the front", !p.Step(-0.01f, true) && !p.Step(0.02f, true) && !p.Step(0f, true) && p.Step(-0.007f, true));
             Check("press: once until lifted", !p.Step(-0.01f, true) && !p.Step(0.006f, true) && p.Step(-0.007f, true));
+        }
+        {
+            var k = new PanelKeeper(); double now = 0; int moved;
+            int Look(double seconds, V head, V gaze) { moved = 0; for (double end = now + seconds; now < end; now += 1 / 72.0) if (k.Step(now, head, gaze)) moved++; return moved; }
+            bool Near(V head) => V.Distance(k.Position, head) < 0.6f;
+            V low = new(0, 0.1f, 0), real = new(1, 1.2f, 1), fwd = V.UnitZ;
+            Check("panel: waits for tracking", Look(3, V.Zero, fwd) == 0);
+            Look(3, low, fwd);
+            Check("panel: settles", Look(2, low, fwd) == 0);
+            Look(3, real, fwd); // the headset finds its place after the panel has settled: the bug
+            Check("panel: comes along when the headset finds its place late", Near(real));
+            Check("panel: stays while you look down at the keys", Look(5, real, V.Normalize(new V(0, -1.3f, 1))) == 0);
+            Look(0.5, real, -fwd); Check("panel: a glance away doesn't move it", Look(2, real, fwd) == 0);
+            Look(4, real, -fwd); Check("panel: turn round and it follows", k.Position.Z < real.Z);
+            Check("panel: looking straight up gives no nonsense", Look(4, real, V.UnitY) > 0 && Near(real));
         }
         Console.WriteLine(_failed == 0 ? "All passed." : _failed + " failed.");
         return _failed;

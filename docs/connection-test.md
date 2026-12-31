@@ -69,7 +69,7 @@ This checks the cables and the SY55 before Bluetooth comes into it.
 2. Disconnect it from the Mac and phone, and close those apps. It only takes one connection.
 3. Move the SY55's cables to the H4MIDI WC.
 4. Connect the Quest by USB, **Build And Run**, then unplug it. Allow the permissions it asks for.
-5. The panel settles in front of you after 2 seconds. Press buttons with an index finger, straight in.
+5. The panel settles in front of you after a moment, and comes back if you turn or walk away. Press buttons with an index finger, straight in.
 6. Press **Find Bluetooth** and choose the WIDI device in the system's list. When the log says
    *Sending to*, press **Find SY55**, and go on as on the Mac.
 
@@ -100,4 +100,4 @@ adb pull /sdcard/Android/data/com.example.app/files/connection-test.txt
 | Cutoff works, but *No answer* or failed reads | The cable from the SY55's MIDI OUT |
 | Pink or missing blocks | Set **Material** on ConnectionTest to URP's `Lit` |
 | No text on the panel | **Window > TextMeshPro > Import TMP Essential Resources** |
-| The panel isn't in front of you | Take the headset off and put it back on |
+| The panel isn't in front of you | Look around for a second or two: it comes back. If it doesn't, send the log |
