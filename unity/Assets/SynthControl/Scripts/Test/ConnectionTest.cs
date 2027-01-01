@@ -223,8 +223,9 @@ namespace SynthControl.Test
                 _findAt = now + 45;
                 _session.FindSynth();
             }
+            _session.Watch = ready && _editing;
             _page.Connected = ready && _session.Device >= 0;
-            _page.Status = ready ? (_session.Device >= 0 ? "SY55 connected" : _session.Busy ? "Looking for the SY55" : "SY55 not found")
+            _page.Status = ready ? (_session.Device >= 0 ? (_session.Answers ? "SY55 connected" : "SY55 isn't answering") : _session.Busy ? "Looking for the SY55" : "SY55 not found")
                 : _link.Waiting ? "Bluetooth is busy or off" : _link.HasOutput || _link.Trying ? "Connecting over Bluetooth" : "Not connected";
             _page.Hint = ready ? (_session.Busy ? "Looking for the SY55." : _session.Device >= 0 ? "Press Read." : "The SY55 doesn't answer. Check that it is on and both MIDI cables are in. Then press Setup and Find SY55.")
                 : _link.Waiting ? "The MIDI interface doesn't answer. Check that it has power and isn't connected to the Mac."

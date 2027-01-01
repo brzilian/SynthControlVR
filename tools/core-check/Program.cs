@@ -153,6 +153,15 @@ static class Program
         synth.Data = FakeSy55.Make(1, "Solo"); s.Receive(new byte[] { 0xC0, 5 }); Wait(1);
         Check("another voice chosen on the synth: read in, element 1, nothing to undo", s.Current.Name == "Solo" && page.Element == 0 && !s.CanUndo && !s.IsEdited);
         Push("Save"); Check("save", saved == 1);
+        synth.Data = Patch(); s.Read(); Wait(1); s.Watch = true; Wait(5); int chg = log.Count; Wait(5);
+        Check("watching: says nothing while nothing changes, and no button goes dim", log.Count == chg && !s.Busy);
+        synth.Data = FakeSy55.Make(2, "Brass"); Wait(3); // the SY55 doesn't say so
+        Check("watching: another voice chosen on the synth shows within three seconds", s.Current.Name == "Brass" && page.HasVoice && !s.IsEdited && !s.CanUndo);
+        synth.Data = Patch(); Wait(3); at = page.Dot(0); Drag(0, at.X, at.Y, 90, 0, 0.4); cut = page.Cutoff(0); Wait(6);
+        Check("watching: an edit, undo and the original stay", cut > 80 && page.Cutoff(0) == cut && s.CanUndo && s.Original.Cutoff(0, 0) == 75 && synth.At(0, 28) == cut);
+        Push("Compare"); Wait(5); Check("watching: leaves Compare alone", s.Comparing); var other = FakeSy55.Make(4, "Strings"); synth.Data = (byte[])other.Clone(); Wait(3); Check("watching: another voice ends Compare", !s.Comparing && s.Current.Name == "Strings" && synth.Data.SequenceEqual(other));
+        synth.Data = Patch(); Wait(3); for (int k = 0; k < 12; k++) { at = page.Dot(0); Drag(0, at.X, at.Y, k % 2 == 0 ? 70 : -70, 0, 0.3); Wait(k * 0.17); if (synth.At(0, 28) != page.Cutoff(0)) cut = -1; } Check("watching: never undoes a drag", cut > 0);
+        synth.AnswersEditBuffer = false; Wait(20); Check("watching: notices that it stopped answering", !s.Answers); synth.AnswersEditBuffer = true; Wait(8); Check("watching: and that it is back", s.Answers); s.Watch = false;
         synth.Data = Patch(); s.Read(); Wait(1); s.Read(); Frame(); at = page.Dot(0); Drag(0, at.X, at.Y, 60, 0); Wait(3);
         Check("a read under way doesn't undo a drag", page.Cutoff(0) > 77 && synth.At(0, 28) == page.Cutoff(0));
         Drag(0, 0, 0, 0, 0); at = page.Dot(0); // pinch from afar: far in while held

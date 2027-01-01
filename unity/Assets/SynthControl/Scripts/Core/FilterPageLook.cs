@@ -47,7 +47,7 @@ namespace SynthControl.Core
 
             string name = _synth.Heard == null ? "No voice yet" : _synth.Heard.Name;
             d.Write(name, 20, 42, 26, Ink, bold: true, w: 200);
-            bool fine = Connected && !_synth.Comparing && _message == null;
+            bool fine = Connected && _synth.Answers && !_synth.Comparing && _message == null;
             d.Disc(fine ? 0x5CD17A : Warn, 2, 233, 42, 5);
             d.Write(_message ?? (_synth.Comparing ? "Playing the voice as it was read" : _status), 246, 42, 16, fine ? Good : Warn, w: 280);
             foreach (var b in _buttons) DrawButton(d, b, now);

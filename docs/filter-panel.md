@@ -27,7 +27,7 @@ Hold a chord, or let a sequence play, and:
 | **Undo** | Takes back one drag or press at a time |
 | **Compare** | The voice as it was read; press again for your edit |
 | Turn cutoff on the SY55 itself | The dot follows |
-| Choose another voice on the SY55 | The panel follows. If it doesn't, press **Read** |
+| Choose another voice on the SY55 | The panel follows within three seconds. It looks at the SY55 every two seconds, because the SY55 doesn't say so |
 | **Save** | Writes a .syx on the headset. Nothing is stored in the SY55 |
 
 Worth telling: whether held notes stop at **Compare**, which controls you missed or hit by accident, and

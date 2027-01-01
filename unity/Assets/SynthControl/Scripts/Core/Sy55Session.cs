@@ -44,7 +44,7 @@ namespace SynthControl.Core
         public Sy55Voice Current { get; private set; }
         /// <summary>The voice as it was at the last Read, for Restore.</summary>
         public Sy55Voice Original { get; private set; }
-        public bool Busy => _job != null;
+        public bool Busy => _job != null && !_quiet;
         public string Doing { get; private set; } = "Ready";
 
         public int Good { get; private set; }
@@ -67,6 +67,7 @@ namespace SynthControl.Core
             if (_job != null && !_job.MoveNext())
             {
                 _job = null;
+                _quiet = false;
                 Doing = "Ready";
             }
             TickEdits();
@@ -74,7 +75,7 @@ namespace SynthControl.Core
 
         public void Stop()
         {
-            if (_job == null) return;
+            if (!Busy) return;
             _job = null;
             Doing = "Ready";
             Say("Stopped.");
@@ -84,6 +85,7 @@ namespace SynthControl.Core
         public void Forget()
         {
             _job = null;
+            _quiet = false;
             Doing = "Ready";
             Device = -1;
             Current = Original = null;
@@ -102,6 +104,7 @@ namespace SynthControl.Core
         void Run(string doing, IEnumerator job)
         {
             if (Busy) return;
+            if (_quiet) { _quiet = false; _in.Reset(); }
             Doing = doing;
             _job = Flatten(job);
         }
