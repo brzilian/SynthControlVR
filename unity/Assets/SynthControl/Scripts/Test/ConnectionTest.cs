@@ -364,9 +364,8 @@ namespace SynthControl.Test
                 hit = meets && Mathf.Abs(x) < (_editing ? 0.3f : 0.28f) && y < (_editing ? 0.16f : Top) && y > (_editing ? -0.16f : Bottom);
                 if (_editing && meets && !_anchor.Touching)
                 {
-                    // A pinch counts as a finger that is well in.
                     onPage = true;
-                    _page.Touch(2 + i, now, PanelView.PageX(x), PanelView.PageY(y), s.Held ? -0.010f : 0.02f);
+                    _page.Aim(2 + i, now, PanelView.PageX(x), PanelView.PageY(y), s.Held);
                 }
                 if (hit)
                 {

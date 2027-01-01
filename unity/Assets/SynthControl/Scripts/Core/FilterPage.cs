@@ -49,7 +49,7 @@ namespace SynthControl.Core
             public readonly SliderDrag Across = new SliderDrag(), Along = new SliderDrag();
             public readonly PressTracker Press = new PressTracker();
             public object Over;           // a PageButton, or a Handle
-            public bool Held;
+            public bool Held, Pinched;
             public float MovedX, MovedY;
             public int StartX, StartY;    // the values at the start of the drag
             public int Lock;              // 0 not decided, 1 sideways, 2 up and down
@@ -194,15 +194,30 @@ namespace SynthControl.Core
 
         // ---- fingers
 
+        /// <summary>
+        /// One frame of a pointing ray, from any distance. A pinch counts as a finger that is well in. Opening
+        /// the fingers moves the ray, so letting go takes back the last moment, as when a hand drops through.
+        /// </summary>
+        public void Aim(int finger, double now, float x, float y, bool pinched)
+        {
+            var f = _fingers[finger];
+            bool letGo = f.Pinched && !pinched;
+            f.Pinched = pinched;
+            Touch(finger, now, x, y, pinched ? -0.010f : letGo && f.Held ? -0.06f : 0.02f, AimReach);
+        }
+
+        /// <summary>A ray is less steady than a fingertip, so it may miss by more.</summary>
+        const float AimReach = 1.5f;
+
         /// <summary>One frame of one finger, or of a ray, which counts as far in while it is held.</summary>
         /// <param name="height">In front of the panel, in meters. Negative is behind it.</param>
-        public void Touch(int finger, double now, float x, float y, float height)
+        public void Touch(int finger, double now, float x, float y, float height, float reach = 1)
         {
             var f = _fingers[finger];
             float t = (float)now;
             if (!f.Held)
             {
-                object over = height < SliderDrag.HoverHeight && height > -Behind ? Find(x, y) : null;
+                object over = height < SliderDrag.HoverHeight && height > -Behind ? Find(x, y, reach) : null;
                 if (over is Handle h && TakenByOther(finger, h)) over = null;
                 if (!Equals(over, f.Over))
                 {
@@ -229,6 +244,7 @@ namespace SynthControl.Core
         public void Lost(int finger, double now)
         {
             var f = _fingers[finger];
+            f.Pinched = false;
             f.Across.Lost((float)now);
             f.Along.Lost((float)now);
             f.Press.Step(0, false);
@@ -267,7 +283,7 @@ namespace SynthControl.Core
             return false;
         }
 
-        object Find(float x, float y)
+        object Find(float x, float y, float wider)
         {
             foreach (var b in _buttons) if (b.Has(x, y)) return b;
             if (!Editable) return null;
@@ -275,7 +291,7 @@ namespace SynthControl.Core
             float nearest = 1; // as a share of its reach
             void Try(Handle h, (float X, float Y) at, float reach)
             {
-                float d = (float)Math.Sqrt((x - at.X) * (x - at.X) + (y - at.Y) * (y - at.Y)) / reach;
+                float d = (float)Math.Sqrt((x - at.X) * (x - at.X) + (y - at.Y) * (y - at.Y)) / (reach * wider);
                 if (d > nearest) return;
                 nearest = d;
                 best = h;

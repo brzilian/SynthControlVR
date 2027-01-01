@@ -70,6 +70,8 @@ namespace SynthControl.Core
             var changes = from.ChangesTo(to);
             var copy = from.Copy();
             // One value at a time where that is possible: the synth may cut off notes when it gets a whole voice.
+            Say((Comparing ? "Compare, the voice as read: " : "Compare, back to the edit: ") + (changes == null ? "sent the whole voice."
+                : "sent " + changes.Count + (changes.Count == 1 ? " value: " : " values: ") + string.Join(", ", changes.ConvertAll(c => "E" + (c.Element + 1) + " F" + (c.Filter + 1) + " n" + c.Number.ToString("X2") + "=" + c.Value)) + "."));
             if (changes == null) _send(to.ToEditBuffer(Device));
             else foreach (var c in changes) _send(copy.Set(Device, c.Element, c.Filter, c.Number, c.Value));
             _newStep = true;

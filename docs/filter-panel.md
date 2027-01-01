@@ -33,6 +33,17 @@ Hold a chord, or let a sequence play, and:
 Worth telling: whether held notes stop at **Compare**, which controls you missed or hit by accident, and
 whether you would rather touch or pinch.
 
+## Which value stops held notes?
+
+Compare stops them on the SY55. To find out which change does it, press **Read**, hold a chord, make one
+kind of change and press **Compare**, three times:
+
+1. only cutoff
+2. only an envelope point
+3. only a filter's type (THRU, LPF or HPF)
+
+The log says what Compare sent each time.
+
 ## Afterwards
 
 ```zsh

@@ -159,6 +159,11 @@ static class Program
         page.Touch(2, now, at.X, at.Y, 0.02f); Frame(); page.Touch(2, now, at.X, at.Y, 0.02f); Frame(); for (int k = 0; k < 30; k++) { page.Touch(2, now, at.X - 5 * k, at.Y, -0.007f); Frame(); } page.Touch(2, now, at.X - 150, at.Y, 0.02f); Wait(0.1);
         Check("a pinch drags it from afar", page.Cutoff(0) < 75 && synth.At(0, 28) == page.Cutoff(0) && !s.Touched);
         page.Lost(2, now);
+        void Ray(float x, float y, bool pinch) { page.Aim(3, now, x, y, pinch); Frame(); }
+        at = page.Dot(0); for (int k = 0; k < 5; k++) Ray(at.X + 38, at.Y, false); for (int k = 0; k < 40; k++) Ray(at.X + 38 + 4 * k, at.Y, true); for (int k = 0; k < 30; k++) Ray(at.X + 194, at.Y, true);
+        cut = page.Cutoff(0); for (int k = 1; k < 6; k++) Ray(at.X + 194 + 9 * k, at.Y + 5 * k, true); int nudged = page.Cutoff(0); for (int k = 0; k < 5; k++) Ray(at.X + 245, at.Y + 30, false); Wait(0.1);
+        Check($"a pinch lets go without a nudge: {cut}, {nudged}, {page.Cutoff(0)}", cut > 70 && nudged > cut && page.Cutoff(0) == cut && synth.At(0, 28) == cut && !s.Touched); page.Lost(3, now);
+        Check("compare says what it sent", log.Any(l => l.StartsWith("Compare, the voice as read: sent ") && l.Contains("E1 F1 n01=75")));
         if (Pictures != null)
         {
             var d = new Drawing(); int shot = 0;
