@@ -42,6 +42,18 @@ namespace SynthControl.Core
         public static RigidPose Corrected(RigidPose synth, RigidPose inMarker, RigidPose marker) =>
             new RigidPose(synth.At + marker.At - synth.Then(inMarker.Inverse()).At, synth.Turn);
 
+        /// <summary>Could this be the marker on a synth that stands level? Says what is wrong, or null.</summary>
+        public static string Doubt(RigidPose marker, float size, RigidPose? inMarker)
+        {
+            if (size > 0 && (size < 0.045f || size > 0.075f)) return "size " + (size * 100).ToString("0.0") + " cm";
+            if (inMarker is RigidPose s)
+            {
+                float lean = (float)(Math.Acos(Math.Min(1f, Vector3.Transform(Vector3.UnitY, marker.Then(s).Turn).Y)) * 180 / Math.PI);
+                if (lean > 8) return "leans " + lean.ToString("0") + " degrees";
+            }
+            return null;
+        }
+
         /// <summary>From the two top front corners, as touched. The synth is taken to stand level from front to back.</summary>
         public static RigidPose FromCorners(Vector3 left, Vector3 right)
         {
@@ -54,20 +66,25 @@ namespace SynthControl.Core
     }
 
     /// <summary>
-    /// Collects sightings of the marker until enough of them agree, and gives the average of those. Right
-    /// after it starts looking, the Quest can report a place that is more than half a meter off.
+    /// Collects sightings of the marker until enough of them agree, and gives the average of those. The
+    /// Quest regularly reports the same marker half a meter away too, for seconds at a time. So when the
+    /// marker's place is known, sightings there win, and another place has to be seen for long and alone.
     /// </summary>
     public sealed class MarkerSightings
     {
-        public const float Near = 0.010f;
-        const int Enough = 5;
-        const double Patience = 3; // s, for a headset that reports a still marker only once
+        public const float Near = 0.010f, Home = 0.030f;
+        const int Enough = 5, EnoughElsewhere = 20;
+        const double Patience = 3, PatienceElsewhere = 5; // s, for a headset that reports a still marker only once
 
         readonly List<RigidPose> _seen = new List<RigidPose>();
+        readonly RigidPose? _expected;
+        List<RigidPose> _chosen = new List<RigidPose>();
         double _lastChange;
 
-        /// <summary>How many agree with the latest one.</summary>
-        public int Count => Agreeing().Count;
+        public MarkerSightings(RigidPose? expected = null) => _expected = expected;
+
+        /// <summary>How many count.</summary>
+        public int Count => _chosen.Count;
         public int Ignored => _seen.Count - Count;
         /// <summary>The farthest of those that count from their average, in meters.</summary>
         public float Spread { get; private set; }
@@ -76,31 +93,41 @@ namespace SynthControl.Core
         /// <returns>True once there are enough.</returns>
         public bool Add(double now, RigidPose pose)
         {
-            if (_seen.Count == 0 || Differs(_seen[_seen.Count - 1], pose))
+            if (_seen.Count == 0 || _seen[_seen.Count - 1].At != pose.At || _seen[_seen.Count - 1].Turn != pose.Turn)
             {
                 _seen.Add(pose);
                 _lastChange = now;
             }
-            return Count >= Enough || now - _lastChange >= Patience;
+            double still = now - _lastChange;
+            if (_expected is RigidPose e)
+            {
+                var home = _seen.FindAll(p => Vector3.Distance(p.At, e.At) <= Home);
+                if (home.Count > 0)
+                {
+                    _chosen = Around(home[home.Count - 1], home);
+                    return _chosen.Count >= Enough || still >= Patience;
+                }
+                _chosen = Around(pose, _seen);
+                return _chosen.Count >= EnoughElsewhere || still >= PatienceElsewhere;
+            }
+            _chosen = Around(pose, _seen);
+            return _chosen.Count >= Enough || still >= Patience;
         }
 
-        List<RigidPose> Agreeing() => _seen.FindAll(p => Vector3.Distance(p.At, _seen[_seen.Count - 1].At) <= Near);
-
-        static bool Differs(RigidPose a, RigidPose b) => a.At != b.At || a.Turn != b.Turn;
+        static List<RigidPose> Around(RigidPose middle, List<RigidPose> all) => all.FindAll(p => Vector3.Distance(p.At, middle.At) <= Near);
 
         public RigidPose Average()
         {
-            var some = Agreeing();
             var at = Vector3.Zero;
             var turn = new Quaternion(0, 0, 0, 0);
-            foreach (var p in some)
+            foreach (var p in _chosen)
             {
                 at += p.At;
-                turn += Quaternion.Dot(p.Turn, some[0].Turn) < 0 ? -p.Turn : p.Turn; // both signs mean the same turn
+                turn += Quaternion.Dot(p.Turn, _chosen[0].Turn) < 0 ? -p.Turn : p.Turn; // both signs mean the same turn
             }
-            at /= some.Count;
+            at /= _chosen.Count;
             Spread = 0;
-            foreach (var p in some) Spread = Math.Max(Spread, Vector3.Distance(p.At, at));
+            foreach (var p in _chosen) Spread = Math.Max(Spread, Vector3.Distance(p.At, at));
             return new RigidPose(at, turn);
         }
     }

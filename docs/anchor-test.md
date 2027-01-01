@@ -36,6 +36,9 @@ When the outline is off by more than 3 mm, it moves back to the marker after the
 after the headset was off, because the Quest then finds the anchor again a few millimeters away. The value in
 the log is always from **before** the correction. *Anchor alone* is what it would be with no corrections.
 
+The Quest sometimes reports the marker half a meter from where it is. The app ignores that while it also sees the
+marker in its usual place. After you really move the SY55, it follows, but only after looking a little longer.
+
 Each check compares the marker, as the headset sees it now, with where the anchor says it should be. Part of
 any difference is the headset's own reading of the marker.
 

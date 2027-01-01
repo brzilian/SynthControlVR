@@ -75,6 +75,17 @@ static class Program
         seen = new MarkerSightings(); done = false; var off = new RigidPose(marker.At + new V(0.4f, 0.3f, -0.3f), marker.Turn); int n = 0;
         while (!done) { var p = n < 2 ? off : marker; done = seen.Add(n * 0.1, new RigidPose(p.At + V.UnitX * n * 0.0002f, p.Turn)); n++; }
         Check("marker: first sightings half a meter off are ignored", n == 7 && seen.Count == 5 && seen.Ignored == 2 && Close(seen.Average().At, marker.At, 0.002f) && seen.Spread < 0.001f);
+        // January 1, 11:51: what the Quest reported when the app believed that the SY55 had moved half a meter.
+        var real = new[] { new V(-.1821f, .5147f, .7194f), new V(-.1778f, .5148f, .7211f), new V(-.1341f, .5199f, .7165f), new V(-.0693f, .9314f, .4652f), new V(-.0696f, .9309f, .4657f),
+            new V(-.0698f, .9305f, .4663f), new V(-.1358f, .5205f, .7194f), new V(-.1818f, .5143f, .7253f), new V(-.1817f, .5143f, .7253f), new V(-.1818f, .5144f, .7253f) };
+        var turnless = System.Numerics.Quaternion.Identity; var home = new RigidPose(new V(-.0700f, .9310f, .4650f), turnless);
+        seen = new MarkerSightings(home); done = false; for (int i = 0; i < real.Length && !done; i++) done = seen.Add(i * 0.3, new RigidPose(real[i], turnless));
+        if (!done) done = seen.Add(6, new RigidPose(real[9], turnless));
+        Check("marker: the false move of January 1 is not believed", done && Close(seen.Average().At, home.At, 0.002f));
+        seen = new MarkerSightings(home); int late = 0; while (!seen.Add(late * 0.2, new RigidPose(real[0] + V.UnitX * late * 0.0001f, turnless))) late++;
+        Check("marker: a real move is believed, after longer", late == 19 && seen.Average().At.Y < 0.6f);
+        Check("marker: wrong size or a leaning synth is doubted", SynthPlace.Doubt(marker, 0.11f, null) != null && SynthPlace.Doubt(marker, 0.058f, marker.Inverse()) == null && SynthPlace.Doubt(marker, 0.058f, kept) == null
+            && SynthPlace.Doubt(new RigidPose(marker.At, System.Numerics.Quaternion.CreateFromYawPitchRoll(0, 0.3f, 0) * marker.Turn), 0.058f, kept) != null);
         var d = new DriftLog(); for (int i = 0; i < 9; i++) d.Add(0.004f);
         Check("drift: nine checks aren't enough", d.Summary.StartsWith("NOT YET")); d.Add(0.0095f); Check("drift: " + d.Summary, d.Summary.StartsWith("PASS"));
         d.Add(0.011f); Check("drift: one over 1 cm fails", d.Summary.StartsWith("NOT YET"));

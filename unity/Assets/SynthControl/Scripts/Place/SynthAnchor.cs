@@ -44,6 +44,9 @@ namespace SynthControl.Place
         readonly HashSet<string> _others = new HashSet<string>();
         readonly Queue<(double At, Vector3 Tip)>[] _tips = { new Queue<(double, Vector3)>(), new Queue<(double, Vector3)>() };
         readonly bool[] _wasHeld = new bool[2];
+        readonly List<string> _notes = new List<string>();
+        System.Numerics.Vector3 _lastSeen;
+        int _doubted;
         MarkerSightings _sightings;
         MaterialPropertyBlock _props;
         DriftLog _drift = new DriftLog();
@@ -137,7 +140,9 @@ namespace SynthControl.Place
             if (!OnHeadset) { Say("The marker test runs on the headset only."); return; }
             if (_step == Step.Loading) { Say("Still looking for the place from last time."); return; }
             _checking = checking;
-            _sightings = new MarkerSightings();
+            _sightings = new MarkerSightings(Synth != null && _inMarker.HasValue ? Here(Synth).Then(_inMarker.Value.Inverse()) : (RigidPose?)null);
+            _notes.Clear();
+            _doubted = 0;
             _since = Now;
             if (!Permission.HasUserAuthorizedPermission(OVRPermissionsRequester.ScenePermission))
             {
@@ -217,29 +222,41 @@ namespace SynthControl.Place
                 if (code == null || !code.IsTracked || code.MarkerPayloadString != Payload || !MRUK.Instance.TrackerConfiguration.QRCodeTrackingEnabled) continue;
                 var t = code.transform;
                 var middle = Vector3.zero;
+                var size = Vector2.zero;
                 if (code.PlaneRect is Rect r)
                 {
                     middle = new Vector3(r.center.x, r.center.y, 0);
-                    _markerSize = r.size;
+                    size = r.size;
                 }
-                if (!_sightings.Add(Now, new RigidPose(N(t.TransformPoint(middle)), N(t.rotation)))) return;
+                var pose = new RigidPose(N(t.TransformPoint(middle)), N(t.rotation));
+                string doubt = SynthPlace.Doubt(pose, size.x, _inMarker);
+                if (pose.At != _lastSeen)
+                {
+                    _lastSeen = pose.At;
+                    var head = Camera.main != null ? Camera.main.transform.position : Vector3.zero;
+                    _notes.Add("  marker seen at " + Place(pose.At) + ", size " + (size.x * 100).ToString("0.0") + " cm, from " + Place(N(head))
+                        + (doubt == null ? "" : ", not counted: " + doubt));
+                    if (doubt != null) _doubted++;
+                }
+                if (doubt != null || !_sightings.Add(Now, pose)) continue;
+                if (size.x > 0) _markerSize = size;
                 Scan(false);
                 _marker = _sightings.Average();
-                foreach (var p in _sightings.All)
-                    Note?.Invoke("  marker seen at " + Mm(p.At.X) + ", " + Mm(p.At.Y) + ", " + Mm(p.At.Z));
+                WriteNotes();
                 Seen();
                 return;
             }
             if (Now - _since < SeekTimeout) return;
             _step = Step.Idle;
             Scan(false);
+            WriteNotes();
             Say(_auto ? "Check skipped: the marker wasn't in view." : "Can't see the marker. Move closer, add light, and keep all of it in view, with its white border.");
         }
 
         void Seen()
         {
             string how = _sightings.Count + (_sightings.Count == 1 ? " sighting" : " sightings within " + DriftLog.Mm(_sightings.Spread))
-                + (_sightings.Ignored == 0 ? "" : ", " + _sightings.Ignored + " wrong ones ignored");
+                + (_sightings.Ignored + _doubted == 0 ? "" : ", " + (_sightings.Ignored + _doubted) + " wrong ones ignored");
             if (_checking) { _step = Step.Idle; Compare(how); return; }
             Say("Marker found: " + (_markerSize.x * 100).ToString("0.0") + " x " + (_markerSize.y * 100).ToString("0.0") + " cm, " + how + ".");
             if (_inMarker.HasValue) { Put(_marker.Then(_inMarker.Value)); return; }
@@ -285,6 +302,14 @@ namespace SynthControl.Place
             Draw(body);
             _held = held;
             return body;
+        }
+
+        static string Place(System.Numerics.Vector3 v) => Mm(v.X) + ", " + Mm(v.Y) + ", " + Mm(v.Z);
+
+        void WriteNotes()
+        {
+            foreach (var line in _notes) Note?.Invoke(line);
+            _notes.Clear();
         }
 
         static string Mm(float meters) => (meters * 1000).ToString("0.0");
