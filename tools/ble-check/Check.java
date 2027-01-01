@@ -39,5 +39,11 @@ public class Check {
     ours.callback.onConnectionStateChange(ours, 8, 0); check("not ready once disconnected", !BleMidiSender.ready());
     ours.callback.onConnectionStateChange(ours, 0, 2); ours.callback.onServicesDiscovered(ours, 0); ours.callback.onCharacteristicRead(ours, null, 0); ours.callback.onDescriptorWrite(ours, null, 0); check("comes back after a drop", BleMidiSender.ready());
     for (int i = 0; i < 3; i++) ours.callback.onConnectionStateChange(ours, 8, 0); check("gives up in the end", !BleMidiSender.send(note));
+    BluetoothGatt known = new BluetoothGatt(); BluetoothDevice again = new BluetoothDevice(); again.next = known; known.device = again; BluetoothAdapter.it.device = again;
+    BleMidiSender.openAddress("A", true, null); check("by address: on its way", !BleMidiSender.idle() && !BleMidiSender.ready() && BluetoothAdapter.it.type == 1);
+    known.callback.onConnectionStateChange(known, 133, 0); check("by address: a failed try ends at once, for the next one", BleMidiSender.idle()); log();
+    BleMidiSender.openAddress("A", false, null); known.callback.onConnectionStateChange(known, 0, 2); known.callback.onServicesDiscovered(known, 0); known.callback.onCharacteristicRead(known, null, 0); known.callback.onDescriptorWrite(known, null, 0);
+    check("by address: ready, and says which device", BleMidiSender.ready() && BleMidiSender.address().equals("A") && BluetoothAdapter.it.type == 0);
+    known.callback.onConnectionStateChange(known, 8, 0); check("by address: a lost connection is tried again", !BleMidiSender.idle() && !BleMidiSender.ready());
     System.out.println(failed == 0 ? "All passed." : failed + " failed."); System.exit(failed); }
 }

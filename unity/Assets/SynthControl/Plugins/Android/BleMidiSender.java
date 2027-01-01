@@ -1,5 +1,6 @@
 package net.olivetreedesign.synthcontrol;
 
+import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCallback;
@@ -43,8 +44,8 @@ public final class BleMidiSender {
     private int sent, problems, reconnects;
     private BluetoothGattCharacteristic found; // the MIDI channel, before it is ready for use
     private int step; // what we wait for: one of the STEP values
-    private boolean asked, pairing, down;
-    private long stepSince, pairingSince;
+    private boolean asked, pairing, down, byAddress, wasReady;
+    private long stepSince, pairingSince, readySince;
     private static final int STEP_NONE = 0, STEP_READ = 1, STEP_NOTIFY = 2;
     private static final UUID NOTIFY = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
 
@@ -66,6 +67,37 @@ public final class BleMidiSender {
         } catch (Throwable t) {
             log("could not connect: " + t);
         }
+    }
+
+    /**
+     * Connects to a device that was used before, without the plugin. Android doesn't say which of two kinds an
+     * address is, and only the right one connects, so the caller alternates.
+     */
+    public static synchronized void openAddress(String address, boolean random, Context context) {
+        close();
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter == null || !adapter.isEnabled()) { log("Bluetooth is off"); return; }
+            BluetoothDevice d = Build.VERSION.SDK_INT >= 33
+                ? adapter.getRemoteLeDevice(address, random ? BluetoothDevice.ADDRESS_TYPE_RANDOM : BluetoothDevice.ADDRESS_TYPE_PUBLIC)
+                : adapter.getRemoteDevice(address);
+            BleMidiSender s = new BleMidiSender();
+            s.byAddress = true;
+            s.gatt = d.connectGatt(context, false, s.callback, BluetoothDevice.TRANSPORT_LE);
+            if (s.gatt != null) current = s;
+        } catch (Throwable t) {
+            log("could not connect by address: " + t);
+        }
+    }
+
+    /** The address of the device that is ready, or "". */
+    public static synchronized String address() {
+        try { return ready() ? current.gatt.getDevice().getAddress() : ""; } catch (Throwable t) { return ""; }
+    }
+
+    /** No connection, and none on its way. */
+    public static synchronized boolean idle() {
+        return current == null || current.down;
     }
 
     public static synchronized void close() {
@@ -193,6 +225,8 @@ public final class BleMidiSender {
     private void begin() {
         step = STEP_NONE;
         midi = found;
+        wasReady = true;
+        readySince = System.currentTimeMillis();
         int can = midi.getProperties();
         log("ready (properties " + can + (writeType == BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE ? ", no confirmation, " : ", confirmed writes, ")
             + (bond() == BluetoothDevice.BOND_BONDED ? "paired)" : "not paired)"));
@@ -257,7 +291,10 @@ public final class BleMidiSender {
                     underWay = null;
                     queue.clear();
                     step = STEP_NONE;
+                    if (byAddress && !wasReady) { down = true; return; } // the caller tries again
                     log("disconnected, status " + status);
+                    if (readySince != 0 && System.currentTimeMillis() - readySince > 20000) reconnects = 0; // it did work
+                    readySince = 0;
                     down = ++reconnects > 3 || !g.connect(); // pairing can end a connection
                     log(down ? "gave up on this connection" : "connecting again");
                 }

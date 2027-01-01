@@ -33,6 +33,19 @@ namespace SynthControl.Midi
         public int Inputs => _inputs.Count;
         public string OutputName => _output == null ? "none" : NameOf(_output);
 
+        // The device that worked last time, so that nobody has to choose it at every start.
+        const string Known = "known device", AddressKey = "SynthControl.BluetoothAddress", NameKey = "SynthControl.BluetoothName";
+        float _tryAt = 2f;
+        bool _random = true, _saved;
+        int _tries;
+
+        /// <summary>Messages can leave now. HasOutput alone may mean that Bluetooth is still connecting.</summary>
+        public bool Ready => _output != null && (_output != _senderFor || _sender.CallStatic<bool>("ready"));
+        /// <summary>It knows a Bluetooth device and is trying to reach it.</summary>
+        public bool Trying => _output == null && _senderFor == Known;
+        /// <summary>It has tried for long enough that something else probably has the device.</summary>
+        public bool Waiting => Trying && _tries > 2;
+
         void Awake()
         {
             MidiManager.Instance.RegisterEventHandleObject(gameObject);
@@ -56,6 +69,9 @@ namespace SynthControl.Midi
 #if !FEATURE_ANDROID_COMPANION_DEVICE
             Log?.Invoke("This build lacks FEATURE_ANDROID_COMPANION_DEVICE, so the Quest may find nothing. Add it to the build profile.");
 #endif
+            // A connected device doesn't show up in the list.
+            CloseSender(Known);
+            _tryAt = Time.realtimeSinceStartup + 60f;
             Log?.Invoke("Looking for Bluetooth MIDI. Choose the WIDI device in the list.");
             MidiManager.Instance.StartScanBluetoothMidiDevices(0);
 #else
@@ -74,7 +90,7 @@ namespace SynthControl.Midi
 
         public void Send(byte[] message)
         {
-            if (_output != null && !SentDirectly(message)) MidiManager.Instance.SendMidiSystemExclusive(_output, 0, message);
+            if (_output != null && !SentDirectly(message) && _output != Known) MidiManager.Instance.SendMidiSystemExclusive(_output, 0, message);
         }
 
         /// <summary>One short note on channel 1. If you hear it, messages do get out.</summary>
@@ -84,14 +100,14 @@ namespace SynthControl.Midi
             CancelInvoke(nameof(EndNote));
             EndNote();
             _noteOn = _output;
-            if (!SentDirectly(0x90, 60, 100)) MidiManager.Instance.SendMidiNoteOn(_noteOn, 0, 0, 60, 100);
+            if (!SentDirectly(0x90, 60, 100) && _noteOn != Known) MidiManager.Instance.SendMidiNoteOn(_noteOn, 0, 0, 60, 100);
             Invoke(nameof(EndNote), 0.6f);
             Log?.Invoke("Played middle C to " + OutputName + ".");
         }
 
         void EndNote()
         {
-            if (_noteOn != null && !SentDirectly(0x80, 60, 0)) MidiManager.Instance.SendMidiNoteOff(_noteOn, 0, 0, 60, 0);
+            if (_noteOn != null && !SentDirectly(0x80, 60, 0) && _noteOn != Known) MidiManager.Instance.SendMidiNoteOff(_noteOn, 0, 0, 60, 0);
             _noteOn = null;
         }
 
@@ -114,12 +130,14 @@ namespace SynthControl.Midi
                         if (result == "not a Bluetooth output") continue;
                         Log?.Invoke("Bluetooth packet size: " + result + ".");
                     }
+                    CloseSender(Known);
                     if (_sender == null) _sender = new AndroidJavaClass(JavaPackage + "BleMidiSender");
                     using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
                     using (var activity = unity.GetStatic<AndroidJavaObject>("currentActivity"))
                         _sender.CallStatic("open", ble, id, activity);
                     _senderFor = id;
                     _reader = new BlePacketReader();
+                    _saved = false;
                 }
             }
             catch (Exception e) { Log?.Invoke("Bluetooth sender failed: " + e.Message); }
@@ -129,8 +147,60 @@ namespace SynthControl.Midi
         void CloseSender(string id)
         {
             if (_senderFor == null || (id != null && id != _senderFor)) return;
+            bool known = _senderFor == Known;
             _senderFor = null;
             _sender?.CallStatic("close");
+            if (known) Drop(Known);
+        }
+
+        // Connects to the device of last time, again and again until it is free.
+        void TryKnown()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            string address = PlayerPrefs.GetString(AddressKey, "");
+            if (address == "" || !Started || Time.realtimeSinceStartup < _tryAt || (_senderFor != null && _senderFor != Known)) return;
+            if (_sender == null) _sender = new AndroidJavaClass(JavaPackage + "BleMidiSender");
+            if (_senderFor == Known && !_sender.CallStatic<bool>("idle")) return;
+            Drop(Known);
+            _tryAt = Time.realtimeSinceStartup + 3f;
+            _random = !_random;
+            if (++_tries == 1) Log?.Invoke("Bluetooth: connecting to " + PlayerPrefs.GetString(NameKey, "the device of last time") + ".");
+            else if (Waiting && _tries % 10 == 3) Log?.Invoke("Bluetooth: no answer yet. It may be connected to another device, such as the Mac.");
+            using (var unity = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = unity.GetStatic<AndroidJavaObject>("currentActivity"))
+                _sender.CallStatic("openAddress", address, _random, activity);
+            _senderFor = Known;
+            _reader = new BlePacketReader();
+            _saved = true;
+#endif
+        }
+
+        void Drop(string id)
+        {
+            if (!_outputs.Remove(id) || _output != id) return;
+            _output = null;
+            if (_outputs.Count > 0) Use(_outputs[0]);
+            else OutputChanged?.Invoke();
+        }
+
+        // Once it works: use it if it was found by its address, or remember its address if it wasn't.
+        void WatchReady()
+        {
+            if (_senderFor == null || (_saved && _outputs.Contains(_senderFor)) || !_sender.CallStatic<bool>("ready")) return;
+            if (_senderFor == Known)
+            {
+                _tries = 0;
+                _outputs.Add(Known);
+                if (_output == null || !IsPreferred(_output)) Use(Known);
+                return;
+            }
+            _saved = true;
+            string address = _sender.CallStatic<string>("address");
+            if (string.IsNullOrEmpty(address)) return;
+            PlayerPrefs.SetString(AddressKey, address);
+            PlayerPrefs.SetString(NameKey, NameOf(_senderFor));
+            PlayerPrefs.Save();
+            Log?.Invoke("Bluetooth: next time it connects to this device by itself.");
         }
 
         // True when our own connection took the message.
@@ -139,9 +209,12 @@ namespace SynthControl.Midi
 
         void Update()
         {
+            TryKnown();
             if (_senderFor == null) return;
             for (string line = _sender.CallStatic<string>("poll"); !string.IsNullOrEmpty(line); line = _sender.CallStatic<string>("poll"))
                 Log?.Invoke("Bluetooth: " + line + ".");
+            WatchReady();
+            if (_senderFor == null) return;
             var came = _sender.CallStatic<sbyte[]>("receive");
             for (int i = 0; came != null && i + 2 <= came.Length; )
             {
@@ -165,6 +238,7 @@ namespace SynthControl.Midi
 
         static string NameOf(string id)
         {
+            if (id == Known) return PlayerPrefs.GetString(NameKey, "Bluetooth");
             string name = MidiManager.Instance.GetDeviceName(id);
             if (string.IsNullOrEmpty(name)) name = id;
 #if UNITY_EDITOR

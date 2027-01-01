@@ -10,7 +10,10 @@ using V = System.Numerics.Vector3;
 class FakeSy55
 {
     public byte[] Data; public int Device = 0; public bool AnswersEditBuffer = true, TakesVoices = true;
-    public int DamageEvery, DropEvery; int _dumps;
+    public int DamageEvery, DropEvery, Changes, Voices; int _dumps;
+    public byte At(int e, int off) => Data[37 + 9 * (Data[0] == 5 ? 1 : Data[0] == 6 ? 2 : 4) + 112 * e + off];
+    // Turned on the synth itself.
+    public byte[] Turn(int e, int f, int n2, byte v) { var m = new byte[] { 0xF0, 0x43, (byte)(0x10 | Device), 0x35, 9, (byte)(f << 6 | e << 4), 0, (byte)n2, 0, v, 0xF7 }; Get(m, 0); return m; }
     public readonly List<(double at, byte[] piece)> Out = new();
     double _cableFree;
     public static byte[] Make(int elements, string name)
@@ -27,12 +30,13 @@ class FakeSy55
         double at = Math.Max(now, _cableFree) + m.Length * 0.00032; _cableFree = at;
         if (m[0] != 0xF0 || m[^1] != 0xF7 || m[1] != 0x43 || (m[2] & 15) != Device) return;
         if ((m[2] >> 4) == 2 && m.Length == 31) { if (m[28] == 0x7F ? AnswersEditBuffer : m[28] == 0) Dump(at, m[28]); }
-        else if ((m[2] >> 4) == 1 && m[3] == 0x35 && m[4] == 9 && m[7] == 1)
+        Changes += (m[2] >> 4) == 1 ? 1 : 0;
+        if ((m[2] >> 4) == 1 && m[3] == 0x35 && m[4] == 9)
         {
             int f = (m[5] >> 6) & 1, e = (m[5] >> 4) & 3, n = Data[0] == 5 ? 1 : Data[0] == 6 ? 2 : 4;
-            Data[37 + 9 * n + 112 * e + (f == 0 ? 27 : 56) + 1] = m[9];
+            Data[37 + 9 * n + 112 * e + (m[7] >= 0x32 ? 85 + m[7] - 0x32 : (f == 0 ? 27 : 56) + m[7])] = m[9];
         }
-        else if (TakesVoices && (m[2] >> 4) == 0 && m[3] == 0x7A && m[30] == 0x7F && m[4..].Skip(2).SkipLast(1).Sum(b => b) % 128 == 0) Data = m[32..^2];
+        else if (TakesVoices && (m[2] >> 4) == 0 && m[3] == 0x7A && m[30] == 0x7F && m[4..].Skip(2).SkipLast(1).Sum(b => b) % 128 == 0) { Data = m[32..^2]; Voices++; }
     }
     void Dump(double at, byte memory)
     {
@@ -94,6 +98,90 @@ static class Program
         d.Add(0.011f); Check("drift: one over 1 cm fails", d.Summary.StartsWith("NOT YET"));
     }
 
+    // Filters as a real voice would have them: 1 is LPF at 75, 2 is off.
+    static byte[] Patch()
+    {
+        var d = FakeSy55.Make(4, "Get Lucky");
+        for (int e = 0; e < 4; e++) { int at = 37 + 36 + 112 * e; for (int i = 27; i < 88; i++) d[at + i] = 0; d[at + 27] = 1; d[at + 28] = 75; d[at + 57] = 127; d[at + 85] = 40; d[at + 86] = 11;
+            for (int f = 27; f <= 56; f += 29) for (int i = 0; i < 7; i++) { d[at + f + 9 + i] = 64; if (i < 6) d[at + f + 3 + i] = 30; } }
+        return d;
+    }
+
+    static void Filters()
+    {
+        var synth = new FakeSy55 { Data = Patch() }; double now = 1; var log = new List<string>(); var notes = new List<string>(); int saved = 0;
+        var s = new Sy55Session(m => synth.Get(m, now)); s.Log += log.Add; var page = new FilterPage(s, () => saved++, () => { }); page.Note += notes.Add;
+        void Frame() { now += 1 / 72.0; foreach (var p in synth.Out.Where(p => p.at <= now).ToList()) { s.Receive(p.piece); synth.Out.Remove(p); } s.Tick(now); }
+        void Wait(double t) { for (double end = now + t; now < end;) Frame(); }
+        // A finger comes from the front, goes 9 mm in, moves, and comes out again.
+        void Drag(int i, float x, float y, float dx, float dy, double seconds = 0.5, float curl = 0)
+        {
+            for (float h = 0.03f; h > -0.009f; h -= 0.002f) { page.Touch(i, now, x, y, h); Frame(); }
+            int n = (int)(seconds * 72); for (int k = 1; k <= n; k++) { page.Touch(i, now, x + dx * k / n + curl * (float)Math.Sin(k * 0.3), y + dy * k / n + curl * (float)Math.Cos(k * 0.2), -0.009f); Frame(); }
+            for (float h = -0.009f; h < 0.04f; h += 0.002f) { page.Touch(i, now, x + dx, y + dy, h); Frame(); }
+            page.Lost(i, now); Wait(0.1);
+        }
+        void Push(string text, int which = 0) { var b = page.Buttons.Where(q => q.Text == text).ElementAt(which); Drag(0, b.X + b.W / 2, b.Y + b.H / 2, 0, 0, 0.1); }
+        s.FindSynth(); Wait(1);
+        Check("filter page: shows the voice", page.HasVoice && page.Cutoff(0) == 75 && page.IsOn(0) && !page.IsOn(1) && page.Resonance == 40 && page.Velocity == "-3");
+        var before = (byte[])synth.Data.Clone(); var at = page.Dot(0);
+        Drag(0, at.X, at.Y, 120, 30, 0.3, 1.5f);
+        Check("dot: sideways moves the cutoff only, here and on the synth: " + notes.LastOrDefault(), page.Cutoff(0) > 87 && page.Cutoff(0) < 105 && page.Resonance == 40 && synth.At(0, 28) == page.Cutoff(0) && synth.At(1, 28) == 75);
+        Check("dot: a drag sends no more than 30 a second", synth.Changes > 4 && synth.Changes < 20);
+        int cut = page.Cutoff(0); at = page.Dot(0); Drag(0, at.X, at.Y, 20, -60, 0.3);
+        Check("dot: upward raises resonance only", page.Cutoff(0) == cut && page.Resonance > 50 && synth.At(0, 85) == page.Resonance);
+        Push("Undo"); Check("undo: one drag at a time", page.Resonance == 40 && synth.At(0, 85) == 40 && page.Cutoff(0) == cut);
+        at = page.Dot(0); Drag(0, at.X, at.Y, 1, 1, 0.5, 1f); Check("dot: a touch without a move changes nothing", page.Cutoff(0) == cut && page.Resonance == 40);
+        for (float y = at.Y - 200; y < at.Y + 200; y += 8) { page.Touch(0, now, at.X, y, -0.02f); Frame(); } page.Lost(0, now); Wait(0.3);
+        Check("dot: a hand passing through changes nothing", page.Cutoff(0) == cut && page.Resonance == 40);
+        Push("Compare"); Check("compare: the old sound, without a whole voice", s.Comparing && synth.Data.SequenceEqual(before) && synth.Voices == 0);
+        at = page.Dot(0); Drag(0, at.X, at.Y, 100, 0); Check("compare: nothing can be changed meanwhile", synth.Data.SequenceEqual(before));
+        Push("Compare"); Check("compare: and back to the edit", !s.Comparing && synth.At(0, 28) == cut && page.Cutoff(0) == cut);
+        var p1 = page.Point(1); Drag(1, p1.X, p1.Y, 80, -80, 0.4);
+        Check("envelope: a point sets level and speed: " + page.PointText, synth.At(0, 37) > 74 && synth.At(0, 30) < 22 && synth.At(0, 38) == 64 && synth.At(0, 31) == 30);
+        Push("LPF", 1); Check("type: filter 2 turns on and is chosen", page.IsOn(1) && synth.At(0, 56) == 1 && page.Chosen == 1);
+        Push("THRU", 1); Check("type: off again, filter 1 shows", !page.IsOn(1) && page.Chosen == 0);
+        Push("HPF"); Check("type: HPF, and the curve is high-pass", synth.At(0, 27) == 2); var c = new List<(float X, float Y)>(); page.Curve(c); Check("curve: stays inside its graph", c.Count > 20 && c.All(q => q.Y >= 200 && q.Y < FilterPage.Floor && q.X >= 54 && q.X <= 555) && c[0].X > 80);
+        at = page.Dot(0); Drag(0, at.X, at.Y, 400, 0, 0.5); Check("type: HPF stops at 114", page.Cutoff(0) == 114 && synth.At(0, 28) == 114);
+        Push("LFO", 1); Check("moved by the LFO: no envelope", page.MovedByLfo && !page.HasEnvelope && synth.At(0, 29) == 1);
+        Push("+"); Check("velocity: one step up, kept in Yamaha's way", page.Velocity == "-2" && synth.At(0, 86) == 10);
+        for (int i = 0; i < 3; i++) Push("+"); Check("velocity: across zero", page.Velocity == "+1" && synth.At(0, 86) == 1);
+        Push("Element 3"); Check("element 3: its own values", page.Element == 2 && page.Cutoff(0) == 75);
+        s.Receive(synth.Turn(2, 0, 1, 33)); Check("the synth's own cutoff moves the dot", page.Cutoff(0) == 33 && page.Dirty);
+        int reads = log.Count; s.Receive(new byte[] { 0xF0, 0x43, 0x10, 0x35, 7, 0x20, 0, 0x10, 0, 50, 0xF7 }); synth.Data[37 + 36 + 224 + 20] = 99; Wait(2);
+        Check("a change elsewhere is read in, and kept apart from the edit", s.Current.DifferenceFrom(s.Current) == 0 && s.CanUndo && s.Current.ToEditBuffer(0)[32 + 37 + 36 + 224 + 20] == 99 && s.Original.ToEditBuffer(0)[32 + 37 + 36 + 224 + 20] == 99 && s.Original.Cutoff(0, 0) == 75);
+        synth.Data = FakeSy55.Make(1, "Solo"); s.Receive(new byte[] { 0xC0, 5 }); Wait(1);
+        Check("another voice chosen on the synth: read in, element 1, nothing to undo", s.Current.Name == "Solo" && page.Element == 0 && !s.CanUndo && !s.IsEdited);
+        Push("Save"); Check("save", saved == 1);
+        synth.Data = Patch(); s.Read(); Wait(1); s.Read(); Frame(); at = page.Dot(0); Drag(0, at.X, at.Y, 60, 0); Wait(3);
+        Check("a read under way doesn't undo a drag", page.Cutoff(0) > 77 && synth.At(0, 28) == page.Cutoff(0));
+        Drag(0, 0, 0, 0, 0); at = page.Dot(0); // pinch from afar: far in while held
+        page.Touch(2, now, at.X, at.Y, 0.02f); Frame(); page.Touch(2, now, at.X, at.Y, 0.02f); Frame(); for (int k = 0; k < 30; k++) { page.Touch(2, now, at.X - 5 * k, at.Y, -0.007f); Frame(); } page.Touch(2, now, at.X - 150, at.Y, 0.02f); Wait(0.1);
+        Check("a pinch drags it from afar", page.Cutoff(0) < 75 && synth.At(0, 28) == page.Cutoff(0) && !s.Touched);
+        page.Lost(2, now);
+        if (Pictures != null)
+        {
+            var d = new Drawing(); int shot = 0;
+            void Shoot() { page.Connected = true; page.Status = "SY55 connected"; page.Hint = "Press Setup, then Find Bluetooth."; page.Draw(d, now + 1); System.IO.File.WriteAllText(System.IO.Path.Combine(Pictures, "filter-" + ++shot + ".svg"), Svg(d)); }
+            s.Read(); Wait(1); Shoot(); Push("LPF", 1); at = page.Dot(1); Drag(0, at.X, at.Y, -130, 0, 0.2); var p4 = page.Point(1); Drag(0, p4.X, p4.Y, -60, -150, 0.2); p4 = page.Point(6); Drag(0, p4.X, p4.Y, 0, 100, 0.2); Shoot();
+            Push("LFO", 1); Push("Compare"); Shoot(); Push("Compare"); Push("THRU"); Push("THRU", 1); Shoot(); s.Forget(); Shoot();
+        }
+    }
+
+    static string Pictures;
+    static string Svg(Drawing d)
+    {
+        string C(int c) => "#" + c.ToString("X6"); var o = new StringBuilder("<svg xmlns='http://www.w3.org/2000/svg' width='1240' height='680' viewBox='-20 -20 1240 680'><rect x='-20' y='-20' width='1240' height='680' fill='#A59E92'/>");
+        foreach (var a in d.Areas.Where(a => a.Triangles.Count > 0).OrderBy(a => a.Layer))
+        {
+            o.Append($"<path fill='{C(a.Color)}' stroke='{C(a.Color)}' stroke-width='.3' d='");
+            for (int i = 0; i < a.Triangles.Count; i += 3) { string P(int k) => FormattableString.Invariant($"{a.Corners[a.Triangles[i + k]].X:0.0} {a.Corners[a.Triangles[i + k]].Y:0.0}"); o.Append($"M{P(0)}L{P(1)}L{P(2)}Z"); }
+            o.Append("'/>");
+        }
+        foreach (var t in d.Texts) o.Append(FormattableString.Invariant($"<text x='{t.X}' y='{t.Y + t.Size * 0.35f}' font-family='Liberation Sans' font-size='{t.Size}' fill='{C(t.Color)}' font-weight='{(t.Bold ? 700 : 400)}' text-anchor='{(t.Align < 0 ? "start" : t.Align == 0 ? "middle" : "end")}'>{t.Text}</text>"));
+        return o.Append("</svg>").ToString();
+    }
+
     // Cuts messages into packets as other devices may do it: any size, any time stamp, with or without
     // one before the F7, with clock in the middle and notes in between.
     static bool BluetoothPackets()
@@ -146,8 +234,10 @@ static class Program
         });
     }
 
-    static int Main()
+    // With a folder's name it also draws the panel there, as SVG.
+    static int Main(string[] args)
     {
+        if (args.Length > 0) Pictures = args[0];
         foreach (var (n, len) in new[] { (1, 192), (2, 313), (4, 555), (0, 620) })
         {
             var synth = new FakeSy55 { Data = FakeSy55.Make(n, "Test") }; var before = (byte[])synth.Data.Clone();
@@ -191,6 +281,7 @@ static class Program
         {
             var p = new PressTracker();
             Places();
+            Filters();
             Check("bluetooth packets: every sysex comes out whole", BluetoothPackets());
             Check("press: needs to come from the front", !p.Step(-0.01f, true) && !p.Step(0.02f, true) && !p.Step(0f, true) && p.Step(-0.007f, true));
             Check("press: once until lifted", !p.Step(-0.01f, true) && !p.Step(0.006f, true) && p.Step(-0.007f, true));

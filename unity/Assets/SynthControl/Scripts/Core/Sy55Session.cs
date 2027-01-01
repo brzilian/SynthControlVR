@@ -9,7 +9,7 @@ namespace SynthControl.Core
     /// cutoff and checks the result. Call Tick every frame and Receive with every incoming sysex.
     /// One job runs at a time. It only ever writes to the edit buffer.
     /// </summary>
-    public sealed class Sy55Session
+    public sealed partial class Sy55Session
     {
         public const double ReadTimeout = 2.0, BetweenReads = 0.12, SendInterval = 1.0 / 30.0;
         public const int SoakReads = 100;
@@ -56,6 +56,8 @@ namespace SynthControl.Core
         public void Receive(byte[] bytes)
         {
             _cameIn += bytes.Length;
+            foreach (byte b in bytes)
+                if (b >= 0xC0 && b <= 0xCF) ReadSoon(0.4, true); // another voice was chosen on the synth
             _in.Feed(bytes);
         }
 
@@ -67,6 +69,7 @@ namespace SynthControl.Core
                 _job = null;
                 Doing = "Ready";
             }
+            TickEdits();
         }
 
         public void Stop()
@@ -85,6 +88,8 @@ namespace SynthControl.Core
             Device = -1;
             Current = Original = null;
             _in.Reset();
+            ForgetEdits();
+            VoiceChanged?.Invoke();
         }
 
         public void FindSynth() => Run("Finding the SY55", Find());
@@ -122,7 +127,10 @@ namespace SynthControl.Core
             if (problem == VoiceProblem.None) { _answer = voice; return; }
             if (problem != VoiceProblem.NotAVoice) { _problem = problem; return; }
             if (m.Length >= 5 && m[1] == 0x43 && (m[2] & 0xF0) == 0x10 && m[3] == 0x35)
-                Say(m[4] == 0x7F ? "The SY55 reported an error: " + Hex(m) : "The SY55 sent an edit of its own: " + Hex(m));
+            {
+                if (m[4] == 0x7F) Say("The SY55 reported an error: " + Hex(m));
+                else FollowSynth(m);
+            }
             else
                 Say("Other sysex, " + m.Length + " bytes: " + Hex(m));
         }
@@ -182,6 +190,8 @@ namespace SynthControl.Core
         {
             Original = _answer;
             Current = _answer.Copy();
+            ForgetEdits();
+            VoiceChanged?.Invoke();
             string kind = Current.Elements == 0 ? "drum voice, no filters: choose another one" : Current.Elements + (Current.Elements == 1 ? " element" : " elements");
             Say("Voice: " + Current.Name + " (" + kind + ")");
             for (int e = 0; e < Current.Elements; e++)
@@ -251,6 +261,8 @@ namespace SynthControl.Core
             if (!Ready(false)) yield break;
             if (Original == null) { Say("Nothing to restore yet."); yield break; }
             Current = Original.Copy();
+            ForgetEdits();
+            VoiceChanged?.Invoke();
             _send(Current.ToEditBuffer(Device));
             yield return Pause(0.5);
             yield return Compare("Whole voice sent");

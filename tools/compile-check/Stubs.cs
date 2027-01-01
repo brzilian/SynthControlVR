@@ -19,13 +19,16 @@ namespace UnityEngine {
   public struct Color { public Color(float r, float g, float b) { } public static Color gray, white; }
   public struct Rect { public Vector2 center, size; public Rect(float x, float y, float w, float h) { center = size = default; } }
   public static class Mathf { public static float Clamp(float v, float a, float b) => v; public static float Clamp01(float v) => v; public static float Abs(float f) => f; }
-  public static class Time { public static float unscaledTime; public static double realtimeSinceStartupAsDouble; }
+  public static class Time { public static float unscaledTime, realtimeSinceStartup; public static double realtimeSinceStartupAsDouble; }
   public static class Debug { public static void Log(object o) { } }
   public static class Application { public static string persistentDataPath; public static bool isEditor; public static RuntimePlatform platform; } public enum RuntimePlatform { Android } public static class PlayerPrefs { public static string GetString(string k, string d) => d; public static void SetString(string k, string v) { } public static void DeleteKey(string k) { } public static float GetFloat(string k, float d) => d; public static void SetFloat(string k, float v) { } public static void Save() { } }
   public class Camera : Behaviour { public static Camera main; }
   public class Collider : Component { }
   public class Material : Object { }
-  public class MaterialPropertyBlock { public void SetColor(string n, Color c) { } }
+  public class Mesh : Object { public void Clear() { } public void MarkDynamic() { } public void RecalculateBounds() { } public void SetVertices(System.Collections.Generic.List<Vector3> v) { } public void SetNormals(System.Collections.Generic.List<Vector3> v) { } public void SetTriangles(System.Collections.Generic.List<int> t, int s) { } }
+  public class MeshFilter : Component { public Mesh sharedMesh; }
+  public class MeshRenderer : Renderer { }
+  public class MaterialPropertyBlock { public void SetColor(string n, Color c) { } public void SetFloat(string n, float v) { } }
   public class Renderer : Component { public Material sharedMaterial; public void GetPropertyBlock(MaterialPropertyBlock b) { } public void SetPropertyBlock(MaterialPropertyBlock b) { } }
   public class TooltipAttribute : Attribute { public TooltipAttribute(string s) { } }
   public class GUILayoutOption { }
@@ -47,7 +50,7 @@ public class OVRSpatialAnchor : UnityEngine.MonoBehaviour { public Guid Uuid => 
   public static System.Threading.Tasks.Task<OVRResult<System.Collections.Generic.List<UnboundAnchor>, OVRAnchor.FetchResult>> LoadUnboundAnchorsAsync(System.Collections.Generic.IEnumerable<Guid> ids, System.Collections.Generic.List<UnboundAnchor> found) => null;
   public struct UnboundAnchor { public System.Threading.Tasks.Task<bool> LocalizeAsync(double timeout = 0) => null; public bool TryGetPose(out UnityEngine.Pose p) { p = default; return false; } public void BindTo(OVRSpatialAnchor a) { } } }
 namespace UnityEditor { public static class AssetDatabase { public static T LoadAssetAtPath<T>(string p) where T : UnityEngine.Object => null; } public class EditorWindow : UnityEngine.Object { public static T GetWindow<T>(string t) where T : EditorWindow => null; public void Repaint() { } } public class InitializeOnLoadMethodAttribute : System.Attribute { } public enum EnterPlayModeOptions { None } public static class EditorSettings { public static EnterPlayModeOptions enterPlayModeOptions; } public class MenuItem : System.Attribute { public MenuItem(string s) { } } public static class EditorApplication { public static bool isPlaying, isPaused; } public static class EditorUtility { public static void SetDirty(UnityEngine.Object o) { } } }
-namespace TMPro { public enum TextAlignmentOptions { Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
+namespace TMPro { public enum FontStyles { Normal, Bold } public enum TextAlignmentOptions { Right, Left, BottomLeft, Center } public class TextMeshPro : UnityEngine.MonoBehaviour { public FontStyles fontStyle; public string text; public float fontSize; public UnityEngine.Color color; public TextAlignmentOptions alignment; public UnityEngine.RectTransform rectTransform; } }
 namespace Oculus.Interaction.Input { public enum Handedness { Left, Right } public enum HandJointId { HandIndexTip } public interface IHand { Handedness Handedness { get; } bool IsTrackedDataValid { get; } bool GetJointPose(HandJointId id, out UnityEngine.Pose pose); bool GetPointerPose(out UnityEngine.Pose pose); bool GetIndexFingerIsPinching(); } public class Hand : UnityEngine.MonoBehaviour, IHand { public Handedness Handedness => default; public bool IsTrackedDataValid => false; public bool GetJointPose(HandJointId id, out UnityEngine.Pose p) { p = default; return false; } public bool GetPointerPose(out UnityEngine.Pose p) { p = default; return false; } public bool GetIndexFingerIsPinching() => false; } }
 namespace Oculus.Interaction.Locomotion { public class FirstPersonLocomotor : UnityEngine.MonoBehaviour { } }
 public class OVRCameraRig : UnityEngine.MonoBehaviour { public UnityEngine.Transform trackingSpace { get; private set; } }

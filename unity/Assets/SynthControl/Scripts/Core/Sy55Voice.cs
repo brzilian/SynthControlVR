@@ -120,6 +120,79 @@ namespace SynthControl.Core
             return CommonEnd + Elements * ElementCommonSize + element * ElementSize + Filter1 + filter * FilterSize;
         }
 
+        // ---- the filter section, by Yamaha's parameter numbers
+
+        public const int Type = 0x00, CutoffNumber = 0x01, Mode = 0x02, Rate1 = 0x03, Level0 = 0x09, LastSimple = 0x10;
+        /// <summary>One value for both filters. Filter 0 is used for these.</summary>
+        public const int Resonance = 0x32, Velocity = 0x33, ModAmount = 0x34;
+        public const int Thru = 0, LowPass = 1, HighPass = 2;
+        public const int ByEg = 0, ByLfo = 1, ByEgAndVelocity = 2;
+
+        int At(int element, int filter, int number)
+        {
+            if (number >= Resonance && number <= ModAmount) return FilterAt(element, 0) + 2 * FilterSize + number - Resonance;
+            if (number >= 0 && number <= LastSimple) return FilterAt(element, filter) + number;
+            throw new ArgumentOutOfRangeException();
+        }
+
+        public int Get(int element, int filter, int number) => _data[At(element, filter, number)];
+
+        /// <summary>Changes the copy held here and returns the message that does the same on the synth.</summary>
+        public byte[] Set(int device, int element, int filter, int number, int value)
+        {
+            if (number >= Resonance) filter = 0;
+            _data[At(element, filter, number)] = (byte)value;
+            return new byte[] { 0xF0, 0x43, (byte)(0x10 | device), 0x35, 0x09, (byte)(filter << 6 | element << 4), 0, (byte)number, 0, (byte)value, 0xF7 };
+        }
+
+        /// <summary>The highest value that the synth takes here now.</summary>
+        public int Highest(int element, int filter, int number)
+        {
+            if (number == Type) return filter == 0 ? HighPass : LowPass;
+            if (number == CutoffNumber) return Get(element, filter, Type) == HighPass ? 114 : 127;
+            if (number == Mode) return 2;
+            if (number >= Rate1 && number < Level0) return 63;
+            return number == Resonance ? 99 : 127;
+        }
+
+        /// <summary>Velocity and mod amount are kept as 0 to 7, and 8 to 15 for 0 to -7.</summary>
+        public static int Signed(int raw) => raw < 8 ? raw : 8 - raw;
+        public static int Raw(int signed) => signed >= 0 ? signed : 8 - signed;
+
+        /// <summary>Takes over a change made on the synth itself. False if it isn't about a filter.</summary>
+        public bool Follow(byte[] m)
+        {
+            if (m.Length != 11 || m[3] != 0x35 || m[4] != 0x09) return false;
+            int element = m[5] >> 4 & 3, filter = m[5] >> 6 & 1, number = m[7];
+            if (element >= Elements) return false;
+            if (number <= LastSimple || (number >= Resonance && number <= ModAmount)) _data[At(element, filter, number)] = m[9];
+            else if (number <= 0x14) _data[FilterAt(element, filter) + number] = m[9];
+            else if (number <= 0x18) // these take two bytes
+            {
+                int at = FilterAt(element, filter) + 21 + 2 * (number - 0x15);
+                _data[at] = m[8];
+                _data[at + 1] = m[9];
+            }
+            else return false;
+            return true;
+        }
+
+        /// <summary>The changes that turn this voice into the other one, or null if they aren't all in the filters.</summary>
+        public System.Collections.Generic.List<(int Element, int Filter, int Number, int Value)> ChangesTo(Sy55Voice other)
+        {
+            if (other._data.Length != _data.Length || Elements == 0) return DifferenceFrom(other) == 0 ? new System.Collections.Generic.List<(int, int, int, int)>() : null;
+            var changes = new System.Collections.Generic.List<(int, int, int, int)>();
+            for (int e = 0; e < Elements; e++)
+            {
+                for (int f = 0; f < 2; f++)
+                    for (int n = 0; n <= LastSimple; n++)
+                        if (Get(e, f, n) != other.Get(e, f, n)) changes.Add((e, f, n, other.Get(e, f, n)));
+                for (int n = Resonance; n <= ModAmount; n++)
+                    if (Get(e, 0, n) != other.Get(e, 0, n)) changes.Add((e, 0, n, other.Get(e, 0, n)));
+            }
+            return changes.Count == DifferenceFrom(other) ? changes : null;
+        }
+
         /// <summary>False when the filter is set to THRU, so its cutoff can't be heard.</summary>
         public bool FilterIsOn(int element, int filter) => _data[FilterAt(element, filter)] != 0;
 
