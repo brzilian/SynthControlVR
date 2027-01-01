@@ -79,11 +79,14 @@ static class Program
         var real = new[] { new V(-.1821f, .5147f, .7194f), new V(-.1778f, .5148f, .7211f), new V(-.1341f, .5199f, .7165f), new V(-.0693f, .9314f, .4652f), new V(-.0696f, .9309f, .4657f),
             new V(-.0698f, .9305f, .4663f), new V(-.1358f, .5205f, .7194f), new V(-.1818f, .5143f, .7253f), new V(-.1817f, .5143f, .7253f), new V(-.1818f, .5144f, .7253f) };
         var turnless = System.Numerics.Quaternion.Identity; var home = new RigidPose(new V(-.0700f, .9310f, .4650f), turnless);
-        seen = new MarkerSightings(home); done = false; for (int i = 0; i < real.Length && !done; i++) done = seen.Add(i * 0.3, new RigidPose(real[i], turnless));
-        if (!done) done = seen.Add(6, new RigidPose(real[9], turnless));
+        seen = new MarkerSightings(); done = false; for (int i = 0; i < real.Length && !done; i++) done = seen.Add(i * 0.3, new RigidPose(real[i], turnless), home);
+        if (!done) done = seen.Add(6, new RigidPose(real[9], turnless), home);
         Check("marker: the false move of January 1 is not believed", done && Close(seen.Average().At, home.At, 0.002f));
-        seen = new MarkerSightings(home); int late = 0; while (!seen.Add(late * 0.2, new RigidPose(real[0] + V.UnitX * late * 0.0001f, turnless))) late++;
+        seen = new MarkerSightings(); int late = 0; while (!seen.Add(late * 0.2, new RigidPose(real[0] + V.UnitX * late * 0.0001f, turnless), home)) late++;
         Check("marker: a real move is believed, after longer", late == 19 && seen.Average().At.Y < 0.6f);
+        seen = new MarkerSightings(); int back = 0; // the anchor settles after the second sighting
+        while (!seen.Add(back * 0.2, new RigidPose(home.At + V.UnitX * back * 0.0001f, turnless), back < 2 ? new RigidPose(V.Zero, turnless) : home)) back++;
+        Check("marker: quick again after a headset break", back == 4);
         Check("marker: wrong size or a leaning synth is doubted", SynthPlace.Doubt(marker, 0.11f, null) != null && SynthPlace.Doubt(marker, 0.058f, marker.Inverse()) == null && SynthPlace.Doubt(marker, 0.058f, kept) == null
             && SynthPlace.Doubt(new RigidPose(marker.At, System.Numerics.Quaternion.CreateFromYawPitchRoll(0, 0.3f, 0) * marker.Turn), 0.058f, kept) != null);
         var d = new DriftLog(); for (int i = 0; i < 9; i++) d.Add(0.004f);

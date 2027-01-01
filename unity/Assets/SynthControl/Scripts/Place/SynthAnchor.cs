@@ -140,7 +140,7 @@ namespace SynthControl.Place
             if (!OnHeadset) { Say("The marker test runs on the headset only."); return; }
             if (_step == Step.Loading) { Say("Still looking for the place from last time."); return; }
             _checking = checking;
-            _sightings = new MarkerSightings(Synth != null && _inMarker.HasValue ? Here(Synth).Then(_inMarker.Value.Inverse()) : (RigidPose?)null);
+            _sightings = new MarkerSightings();
             _notes.Clear();
             _doubted = 0;
             _since = Now;
@@ -238,7 +238,7 @@ namespace SynthControl.Place
                         + (doubt == null ? "" : ", not counted: " + doubt));
                     if (doubt != null) _doubted++;
                 }
-                if (doubt != null || !_sightings.Add(Now, pose)) continue;
+                if (doubt != null || !_sightings.Add(Now, pose, Expected())) continue;
                 if (size.x > 0) _markerSize = size;
                 Scan(false);
                 _marker = _sightings.Average();
@@ -303,6 +303,8 @@ namespace SynthControl.Place
             _held = held;
             return body;
         }
+
+        RigidPose? Expected() => Synth != null && _inMarker.HasValue ? Here(Synth).Then(_inMarker.Value.Inverse()) : (RigidPose?)null;
 
         static string Place(System.Numerics.Vector3 v) => Mm(v.X) + ", " + Mm(v.Y) + ", " + Mm(v.Z);
 

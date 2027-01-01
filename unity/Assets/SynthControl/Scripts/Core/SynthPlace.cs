@@ -67,7 +67,7 @@ namespace SynthControl.Core
 
     /// <summary>
     /// Collects sightings of the marker until enough of them agree, and gives the average of those. The
-    /// Quest regularly reports the same marker half a meter away too, for seconds at a time. So when the
+    /// Quest often takes the marker to be 10 cm wide at first, and so puts it too far away. So when the
     /// marker's place is known, sightings there win, and another place has to be seen for long and alone.
     /// </summary>
     public sealed class MarkerSightings
@@ -77,11 +77,8 @@ namespace SynthControl.Core
         const double Patience = 3, PatienceElsewhere = 5; // s, for a headset that reports a still marker only once
 
         readonly List<RigidPose> _seen = new List<RigidPose>();
-        readonly RigidPose? _expected;
         List<RigidPose> _chosen = new List<RigidPose>();
         double _lastChange;
-
-        public MarkerSightings(RigidPose? expected = null) => _expected = expected;
 
         /// <summary>How many count.</summary>
         public int Count => _chosen.Count;
@@ -90,8 +87,9 @@ namespace SynthControl.Core
         public float Spread { get; private set; }
         public IReadOnlyList<RigidPose> All => _seen;
 
+        /// <param name="expected">Where it should be right now: after a headset break, that moves for a moment.</param>
         /// <returns>True once there are enough.</returns>
-        public bool Add(double now, RigidPose pose)
+        public bool Add(double now, RigidPose pose, RigidPose? expected = null)
         {
             if (_seen.Count == 0 || _seen[_seen.Count - 1].At != pose.At || _seen[_seen.Count - 1].Turn != pose.Turn)
             {
@@ -99,7 +97,7 @@ namespace SynthControl.Core
                 _lastChange = now;
             }
             double still = now - _lastChange;
-            if (_expected is RigidPose e)
+            if (expected is RigidPose e)
             {
                 var home = _seen.FindAll(p => Vector3.Distance(p.At, e.At) <= Home);
                 if (home.Count > 0)

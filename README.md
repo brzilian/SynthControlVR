@@ -3,11 +3,11 @@
 A mixed reality patch editor for hardware synths on Meta Quest 3. Look at the synth, and a panel
 opens above it. The first synth is the Yamaha SY55; the Roland D-50 comes later.
 
-**Now: milestone 2, the anchor test.** A printed QR marker tells the headset where the SY55 is, and an
-outline stays on it. Follow [docs/anchor-test.md](docs/anchor-test.md).
+**Now: milestone 3, the panel mockups.** Two tests are passed:
 
-Milestone 1, the [connection test](docs/connection-test.md), is passed: 300 of 300 four-element voices read
-over Bluetooth, without a computer.
+1. [Connection](docs/connection-test.md): 300 of 300 four-element voices read over Bluetooth, without a computer.
+2. [Anchor](docs/anchor-test.md): a printed marker keeps the outline on the real SY55. Over 30 minutes and
+   three headset breaks it was 2.3 mm off on average and 6.3 mm at worst.
 
 | Folder | What it is |
 | --- | --- |
