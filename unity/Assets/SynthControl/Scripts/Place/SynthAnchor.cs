@@ -16,7 +16,8 @@ namespace SynthControl.Place
     public class SynthAnchor : MonoBehaviour
     {
         public const string Payload = "SCVR:SY55";
-        const string OffsetKey = "SynthControl.SY55.InMarker", AnchorKey = "SynthControl.SY55.Anchor";
+        const string OffsetKey = "SynthControl.SY55.InMarker", AnchorKey = "SynthControl.SY55.Anchor", FixKey = "SynthControl.SY55.Correction";
+        const float WorthFixing = 0.003f, Moved = 0.05f, FixTime = 0.5f; // m, m, s
         const double SeekTimeout = 30, AutoEvery = 60, AutoFor = 30 * 60;
 
         enum Step { Idle, Permission, Seek, TouchLeft, TouchRight, Loading }
@@ -34,6 +35,10 @@ namespace SynthControl.Place
         public Transform Synth { get; private set; }
         /// <summary>True while a pinch means "the finger is on the corner".</summary>
         public bool Touching => _step == Step.TouchLeft || _step == Step.TouchRight;
+
+        GameObject _held;     // what the Quest's anchor moves. The synth is inside it, so that it can be corrected
+        Vector3 _fixFrom, _fixTo;
+        double _fixStart = -1;
 
         readonly List<MRUKTrackable> _codes = new List<MRUKTrackable>();
         readonly HashSet<string> _others = new HashSet<string>();
@@ -104,6 +109,7 @@ namespace SynthControl.Place
             _inMarker = null;
             PlayerPrefs.DeleteKey(OffsetKey);
             PlayerPrefs.DeleteKey(AnchorKey);
+            PlayerPrefs.DeleteKey(FixKey);
             PlayerPrefs.Save();
             Say("Forgot where the SY55 is.");
         }
@@ -181,6 +187,7 @@ namespace SynthControl.Place
         void Update()
         {
             RememberTips();
+            Glide();
             Prompt = _step == Step.TouchLeft ? "Touch the front LEFT corner.\nPinch with your other hand."
                 : _step == Step.TouchRight ? "Now the front RIGHT corner.\nPinch with your other hand."
                 : _step == Step.Seek ? "Look at the marker" : null;
@@ -249,8 +256,35 @@ namespace SynthControl.Place
             var off = System.Numerics.Vector3.Transform(_marker.At - expected.At, System.Numerics.Quaternion.Conjugate(synth.Turn));
             float distance = off.Length();
             if (_auto) _drift.Add(distance);
+            var bare = Here(_held.transform).Then(_inMarker.Value.Inverse()); // had nothing been corrected
             Say("Drift " + DriftLog.Mm(distance) + " (right " + Mm(off.X) + ", up " + Mm(off.Y) + ", back " + Mm(off.Z) + "), turned "
-                + RigidPose.Angle(_marker, expected).ToString("0.0") + " degrees" + (_placedAt < 0 ? "" : ", after " + ((Now - _placedAt) / 60).ToString("0") + " min") + ". " + how + ".");
+                + RigidPose.Angle(_marker, expected).ToString("0.0") + " degrees" + (_placedAt < 0 ? "" : ", after " + ((Now - _placedAt) / 60).ToString("0") + " min") + ". Anchor alone: " + DriftLog.Mm(System.Numerics.Vector3.Distance(_marker.At, bare.At)) + ". " + how + ".");
+            if (distance < WorthFixing) return;
+            if (distance > Moved) Say("The SY55 has moved. Following it.");
+            _fixFrom = Synth.localPosition;
+            _fixTo = _held.transform.InverseTransformPoint(U(SynthPlace.Corrected(synth, _inMarker.Value, _marker).At));
+            _fixStart = Now;
+            PlayerPrefs.SetString(FixKey, WritePose(new RigidPose(N(_fixTo), System.Numerics.Quaternion.Identity)));
+            PlayerPrefs.Save();
+        }
+
+        // Slowly enough not to startle a hand on the panel.
+        void Glide()
+        {
+            if (_fixStart < 0 || Synth == null) return;
+            float t = Mathf.Clamp01((float)(Now - _fixStart) / FixTime);
+            Synth.localPosition = Vector3.Lerp(_fixFrom, _fixTo, t * t * (3 - 2 * t));
+            if (t >= 1) _fixStart = -1;
+        }
+
+        Transform Body(GameObject held, Vector3 correction)
+        {
+            var body = new GameObject("Body").transform;
+            body.SetParent(held.transform, false);
+            body.localPosition = correction;
+            Draw(body);
+            _held = held;
+            return body;
         }
 
         static string Mm(float meters) => (meters * 1000).ToString("0.0");
@@ -317,18 +351,18 @@ namespace SynthControl.Place
             Remove();
             var go = new GameObject("SY55");
             go.transform.SetPositionAndRotation(U(synth.At), U(synth.Turn));
-            Draw(go.transform);
-            Synth = go.transform;
+            Synth = Body(go, Vector3.zero);
+            PlayerPrefs.DeleteKey(FixKey);
             _placedAt = Now;
             Say("SY55 placed. Does the outline sit on it, and the square on the marker?");
             try
             {
                 var anchor = go.AddComponent<OVRSpatialAnchor>();
                 bool there = await anchor.WhenLocalizedAsync();
-                if (this == null || anchor == null || Synth != go.transform) return; // placed again since
+                if (this == null || anchor == null || _held != go) return; // placed again since
                 if (!there) { Say("The Quest couldn't anchor it, so it may drift. Look around the room, then press Find marker again."); return; }
                 var saved = await anchor.SaveAnchorAsync();
-                if (this == null || anchor == null || Synth != go.transform) return;
+                if (this == null || anchor == null || _held != go) return;
                 if (saved.Success)
                 {
                     PlayerPrefs.SetString(AnchorKey, anchor.Uuid.ToString());
@@ -359,8 +393,7 @@ namespace SynthControl.Place
                         var go = new GameObject("SY55");
                         if (unbound.TryGetPose(out var pose)) go.transform.SetPositionAndRotation(pose.position, pose.rotation);
                         unbound.BindTo(go.AddComponent<OVRSpatialAnchor>());
-                        Draw(go.transform);
-                        Synth = go.transform;
+                        Synth = Body(go, U(ReadPose(PlayerPrefs.GetString(FixKey, ""))?.At ?? default));
                         problem = null;
                     }
                     else problem = "the Quest doesn't recognize the room yet";
@@ -375,8 +408,10 @@ namespace SynthControl.Place
 
         void Remove()
         {
-            if (Synth != null) Destroy(Synth.gameObject);
+            if (_held != null) Destroy(_held);
+            _held = null;
             Synth = null;
+            _fixStart = -1;
             _placedAt = -1;
         }
 

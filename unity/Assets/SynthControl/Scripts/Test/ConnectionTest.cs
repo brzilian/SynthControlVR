@@ -39,6 +39,8 @@ namespace SynthControl.Test
         SynthAnchor _anchor;
         Transform _ridesOn; // the synth that the panel keeps its place on
         Vector3 _onSynth;
+        float _height; // of the panel's middle above the synth's top, in meters
+        const string HeightKey = "SynthControl.PanelHeight";
         Quaternion _faceOnSynth;
         Transform _panel;
         readonly Transform[] _tipDots = new Transform[2], _rayDots = new Transform[2];
@@ -102,6 +104,9 @@ namespace SynthControl.Test
             Add("Check\ndrift", _anchor.Check);
             Add("Check for\n30 min", _anchor.ToggleAuto);
             Add("Forget\nplace", _anchor.Forget);
+            Add("Panel\nup", () => Raise(0.03f));
+            Add("Panel\ndown", () => Raise(-0.03f));
+            _height = PlayerPrefs.GetFloat(HeightKey, 0.36f);
             BuildPanel();
             Write("Connection test started " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + ".");
             midi.SetActive(true);
@@ -120,6 +125,16 @@ namespace SynthControl.Test
         }
 
         // The panel's front faces its own -Z, toward you, which is also how TextMeshPro reads.
+        void Raise(float by)
+        {
+            if (_anchor.Synth == null) { Write("Place the SY55 first. The panel's height is measured from it."); return; }
+            _height = Mathf.Clamp(_height + by, 0.24f, 0.75f);
+            PlayerPrefs.SetFloat(HeightKey, _height);
+            PlayerPrefs.Save();
+            _ridesOn = null; // placed again, facing you
+            Write("Panel height: " + (_height * 100).ToString("0") + " cm above the SY55.");
+        }
+
         void BuildPanel()
         {
             _panel = new GameObject("Panel").transform;
@@ -285,7 +300,7 @@ namespace SynthControl.Test
                 if (_ridesOn != _anchor.Synth)
                 {
                     _ridesOn = _anchor.Synth;
-                    _onSynth = new Vector3(0, 0.30f, 0.26f);
+                    _onSynth = new Vector3(0, _height, 0.26f);
                     _faceOnSynth = Quaternion.Inverse(_ridesOn.rotation) * Quaternion.LookRotation(_ridesOn.TransformPoint(_onSynth) - h, Vector3.up);
                 }
                 _panel.SetPositionAndRotation(_ridesOn.TransformPoint(_onSynth), _ridesOn.rotation * _faceOnSynth);

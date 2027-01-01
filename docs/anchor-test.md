@@ -32,6 +32,10 @@ Yamaha's measurements, 911 x 325 x 90 mm, so only its front edge has to fit exac
 3. Take the headset off for a minute and put it back on. It checks by itself.
 4. Close the app and open it again. The outline should come back without *Find marker*.
 
+When the outline is off by more than 3 mm, it moves back to the marker after the check. This matters most
+after the headset was off, because the Quest then finds the anchor again a few millimeters away. The value in
+the log is always from **before** the correction. *Anchor alone* is what it would be with no corrections.
+
 Each check compares the marker, as the headset sees it now, with where the anchor says it should be. Part of
 any difference is the headset's own reading of the marker.
 
@@ -39,6 +43,7 @@ any difference is the headset's own reading of the marker.
 
 - Does the amber square sit on the marker? Does the front edge of the outline sit on the synth?
 - Does either of them move or shake while you play?
+- A comfortable panel height: set it with **Panel up** and **Panel down**. It is saved, and the log has it.
 - The log, copied to the Mac as in the connection test.
 
 ## If something goes wrong

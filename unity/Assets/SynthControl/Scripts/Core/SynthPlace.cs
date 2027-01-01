@@ -35,6 +35,13 @@ namespace SynthControl.Core
         public const float Width = 0.911f, Depth = 0.325f, Height = 0.090f;
         public const float WidthTolerance = 0.04f;
 
+        /// <summary>
+        /// Moves the synth so that its marker is where it was just seen. The turn stays: the headset reads
+        /// the marker's angle only to about a degree, which is 8 mm at the ends of the synth.
+        /// </summary>
+        public static RigidPose Corrected(RigidPose synth, RigidPose inMarker, RigidPose marker) =>
+            new RigidPose(synth.At + marker.At - synth.Then(inMarker.Inverse()).At, synth.Turn);
+
         /// <summary>From the two top front corners, as touched. The synth is taken to stand level from front to back.</summary>
         public static RigidPose FromCorners(Vector3 left, Vector3 right)
         {

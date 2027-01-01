@@ -64,6 +64,9 @@ static class Program
         var again = moved.Then(marker).Then(kept);
         Check("place: found again from the marker after everything moved", Close(again.Point(new V(0.4f, 0, 0.3f)), moved.Then(turned).Point(new V(0.4f, 0, 0.3f))) && RigidPose.Angle(again, moved.Then(turned)) < 0.1f);
         Check("place: marker from synth undoes synth from marker", Close(turned.Then(kept.Inverse()).At, marker.At));
+        var slipped = new RigidPose(turned.At + new V(0.01f, -0.004f, 0.006f), turned.Turn);
+        var put = SynthPlace.Corrected(slipped, kept, marker);
+        Check("place: a slipped synth goes back to its marker", Close(put.At, turned.At) && RigidPose.Angle(put, turned) < 0.1f);
         var seen = new MarkerSightings(); bool done = false; int calls = 0;
         for (; !done; calls++) done = seen.Add(calls / 72.0, new RigidPose(marker.At + new V((calls / 10 % 2 * 2 - 1) * 0.002f, 0, 0), calls / 10 % 2 == 0 ? marker.Turn : -marker.Turn));
         var mean = seen.Average();
