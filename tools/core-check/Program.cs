@@ -10,7 +10,7 @@ using V = System.Numerics.Vector3;
 class FakeSy55
 {
     public byte[] Data; public int Device = 0; public bool AnswersEditBuffer = true, TakesVoices = true;
-    public int DamageEvery, DropEvery, Changes, Voices; int _dumps;
+    public int DamageEvery, DropEvery, Changes, Voices, Deaf, Asked; int _dumps; // Deaf: so many requests get lost first
     public byte At(int e, int off) => Data[37 + 9 * (Data[0] == 5 ? 1 : Data[0] == 6 ? 2 : 4) + 112 * e + off];
     // Turned on the synth itself.
     public byte[] Turn(int e, int f, int n2, byte v) { var m = new byte[] { 0xF0, 0x43, (byte)(0x10 | Device), 0x35, 9, (byte)(f << 6 | e << 4), 0, (byte)n2, 0, v, 0xF7 }; Get(m, 0); return m; }
@@ -29,7 +29,7 @@ class FakeSy55
     {
         double at = Math.Max(now, _cableFree) + m.Length * 0.00032; _cableFree = at;
         if (m[0] != 0xF0 || m[^1] != 0xF7 || m[1] != 0x43 || (m[2] & 15) != Device) return;
-        if ((m[2] >> 4) == 2 && m.Length == 31) { if (m[28] == 0x7F ? AnswersEditBuffer : m[28] == 0) Dump(at, m[28]); }
+        if ((m[2] >> 4) == 2 && m.Length == 31) { Asked++; if (Deaf > 0) { Deaf--; return; } if (m[28] == 0x7F ? AnswersEditBuffer : m[28] == 0) Dump(at, m[28]); }
         Changes += (m[2] >> 4) == 1 ? 1 : 0;
         if ((m[2] >> 4) == 1 && m[3] == 0x35 && m[4] == 9)
         {
@@ -159,6 +159,12 @@ static class Program
         Check("watching: another voice chosen on the synth shows within three seconds", s.Current.Name == "Brass" && page.HasVoice && !s.IsEdited && !s.CanUndo);
         synth.Data = Patch(); Wait(3); at = page.Dot(0); Drag(0, at.X, at.Y, 90, 0, 0.4); cut = page.Cutoff(0); Wait(6);
         Check("watching: an edit, undo and the original stay", cut > 80 && page.Cutoff(0) == cut && s.CanUndo && s.Original.Cutoff(0, 0) == 75 && synth.At(0, 28) == cut);
+        int asked = synth.Asked; s.Read(); bool free = !s.Busy; Frame();
+        Check("read while watching: a new start from the edit, and nothing is asked", free && synth.Asked == asked && s.Original.Cutoff(0, 0) == cut && !s.IsEdited && !s.CanUndo && synth.At(0, 28) == cut);
+        at = page.Dot(0); Drag(0, at.X, at.Y, -60, 0, 0.3); Push("Compare"); s.Read(); Wait(3);
+        Check("read while comparing: keeps what is heard", !s.Comparing && page.Cutoff(0) == cut && synth.At(0, 28) == cut && !s.IsEdited);
+        synth.Data = FakeSy55.Make(2, "Brass"); s.Read(); Wait(3); Check("read just after another voice was chosen: that voice shows", s.Current.Name == "Brass" && s.Original.Name == "Brass");
+        synth.Data = Patch(); Wait(3); at = page.Dot(0); Drag(0, at.X, at.Y, 90, 0, 0.4);
         Push("Compare"); Wait(5); Check("watching: leaves Compare alone", s.Comparing); var other = FakeSy55.Make(4, "Strings"); synth.Data = (byte[])other.Clone(); Wait(3); Check("watching: another voice ends Compare", !s.Comparing && s.Current.Name == "Strings" && synth.Data.SequenceEqual(other));
         synth.Data = Patch(); Wait(3); for (int k = 0; k < 12; k++) { at = page.Dot(0); Drag(0, at.X, at.Y, k % 2 == 0 ? 70 : -70, 0, 0.3); Wait(k * 0.17); if (synth.At(0, 28) != page.Cutoff(0)) cut = -1; } Check("watching: never undoes a drag", cut > 0);
         synth.AnswersEditBuffer = false; Wait(20); Check("watching: notices that it stopped answering", !s.Answers); synth.AnswersEditBuffer = true; Wait(8); Check("watching: and that it is back", s.Answers); s.Watch = false;
@@ -276,6 +282,13 @@ static class Program
             var synth = new FakeSy55 { Data = FakeSy55.Make(4, "Pad") }; var (s, log, run) = Rig(synth);
             s.FindSynth(); run(); synth.DamageEvery = 10; synth.DropEvery = 25;
             s.Soak(); run(); Check("damaged and lost dumps are counted: " + log[^1], s.BadData >= 8 && s.NoAnswer == 4 && log[^1].StartsWith("NOT YET"));
+        }
+        {
+            // As on the Quest: nothing comes back for the first request after connecting.
+            var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(2, "Pad"), Deaf = 1 });
+            s.FindSynth(); run(); Check("first request lost: " + log[0], s.Device == 0 && s.Current != null && log[0].Contains("on try 2"));
+            (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(2, "Pad"), Deaf = 4 });
+            s.FindSynth(); run(); Check("deaf until the stored voices are asked for: still found", s.Device == 0 && s.Current != null && !log.Any(l => l.Contains("edit buffer")));
         }
         {
             var (s, log, run) = Rig(new FakeSy55 { Data = FakeSy55.Make(4, "Pad"), AnswersEditBuffer = false });

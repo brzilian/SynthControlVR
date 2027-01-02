@@ -30,19 +30,17 @@ Hold a chord, or let a sequence play, and:
 | Choose another voice on the SY55 | The panel follows within three seconds. It looks at the SY55 every two seconds, because the SY55 doesn't say so |
 | **Save** | Writes a .syx on the headset. Nothing is stored in the SY55 |
 
-Worth telling: whether held notes stop at **Compare**, which controls you missed or hit by accident, and
+Worth telling: whether held notes stop at **Read**, which controls you missed or hit by accident, and
 whether you would rather touch or pinch.
 
-## Which value stops held notes?
+## Held notes
 
-Compare stops them on the SY55. To find out which change does it, press **Read**, hold a chord, make one
-kind of change and press **Compare**, three times:
+Tested on the SY55 on 2027-01-01: notes keep sounding through **Compare** and through the look every two
+seconds, but **Read** stopped them. Why Read differs isn't known, because it asked the SY55 the same thing.
+**Read** now takes the voice that the panel already knows and sends nothing, unless the SY55 has stopped answering.
 
-1. only cutoff
-2. only an envelope point
-3. only a filter's type (THRU, LPF or HPF)
-
-The log says what Compare sent each time.
+To check: hold a chord, change the cutoff and press **Read**. The notes should go on, and **Undo** and
+**Compare** go dim, because the sound as it is now is the new starting point.
 
 ## Afterwards
 

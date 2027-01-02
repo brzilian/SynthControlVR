@@ -13,12 +13,14 @@ namespace SynthControl.Core
     {
         public const double ReadTimeout = 2.0, BetweenReads = 0.12, SendInterval = 1.0 / 30.0;
         public const int SoakReads = 100;
+        const int FirstTries = 4;
 
         readonly Action<byte[]> _send;
         readonly SysExAssembler _in = new SysExAssembler();
         readonly List<double> _times = new List<double>();
         IEnumerator _job;
         double _now;
+        int _likely; // the device number that answered last, or the SY55's usual one
 
         // What came in since the last request.
         Sy55Voice _answer;
@@ -95,7 +97,20 @@ namespace SynthControl.Core
         }
 
         public void FindSynth() => Run("Finding the SY55", Find());
-        public void Read() => Run("Reading the voice", ReadOnce());
+
+        /// <summary>
+        /// Starts afresh from the voice that plays now. While watching, that voice is known already, so nothing is
+        /// sent: on the SY55 this button stopped held notes. If it is out of date, the next look puts it right.
+        /// </summary>
+        public void Read()
+        {
+            if (Busy) return;
+            if (!Watch || Device < 0 || Current == null || _unanswered > 0 || _readAt >= 0) { Run("Reading the voice", ReadOnce()); return; }
+            Flush();
+            Say("Read: already up to date, so nothing was asked of the SY55.");
+            Take(Heard);
+        }
+
         public void Nudge(int by) => Run("Moving the cutoff", NudgeCutoff(by));
         public void Sweep() => Run("Sweeping the cutoff", SweepCutoff());
         public void Restore() => Run("Restoring the voice", RestoreVoice());
@@ -159,40 +174,54 @@ namespace SynthControl.Core
             while (_now < until) yield return null;
         }
 
+        /// <summary>
+        /// The first request after Bluetooth connects can get lost, so the likeliest device number is asked a few
+        /// times before the others. One that answers only for a stored voice is asked again for the same reason.
+        /// </summary>
         IEnumerator Find()
         {
             Device = -1;
-            foreach (byte memory in new[] { Sy55Voice.EditBuffer, Sy55Voice.Internal })
+            var tries = new List<(int Device, byte Memory)>();
+            for (int i = 0; i < FirstTries; i++) tries.Add((_likely, Sy55Voice.EditBuffer));
+            for (int d = 0; d < 16; d++) if (d != _likely) tries.Add((d, Sy55Voice.EditBuffer));
+            for (int d = 0; d < 16; d++) tries.Add((d, Sy55Voice.Internal));
+            for (int i = 0; i < tries.Count; i++)
             {
-                for (int d = 0; d < 16; d++)
+                var (d, memory) = tries[i];
+                Doing = "Finding the SY55, try " + (i + 1) + " of " + tries.Count;
+                yield return Ask(d, memory, 1.2);
+                if (_answer == null && _problem == VoiceProblem.None && !_broken) continue;
+                if (_answer != null && memory == Sy55Voice.Internal)
                 {
-                    Doing = "Finding the SY55, try " + (d + 1 + (memory == Sy55Voice.Internal ? 16 : 0)) + " of 32";
-                    yield return Ask(d, memory, 1.2);
-                    if (_answer == null && _problem == VoiceProblem.None && !_broken) continue;
+                    _answer = null;
+                    for (int k = 0; k < FirstTries && _answer == null; k++) yield return Ask(d, Sy55Voice.EditBuffer, ReadTimeout);
                     if (_answer == null)
                     {
-                        Say("Something answered on device number " + (d + 1) + ", but the data was damaged. Try again.");
+                        Say("SY55 found on device number " + (d + 1) + ".");
+                        Say("It answers for stored voices but not for the edit buffer. Please report this: it changes the design.");
                         yield break;
                     }
-                    Device = d;
-                    Say("SY55 found on device number " + (d + 1) + ".");
-                    if (memory == Sy55Voice.Internal)
-                    {
-                        Say("It answers for stored voices but not for the edit buffer. Please report this: it changes the design.");
-                        Device = -1;
-                    }
-                    else TakeAnswer();
+                }
+                if (_answer == null)
+                {
+                    Say("Something answered on device number " + (d + 1) + ", but the data was damaged. Try again.");
                     yield break;
                 }
+                Device = _likely = d;
+                Say("SY55 found on device number " + (d + 1) + (i == 0 ? "." : ", on try " + (i + 1) + "."));
+                TakeAnswer();
+                yield break;
             }
             Say("No answer. Check: both MIDI cables, the SY55's Device Number isn't off, and the right port is chosen.");
             NotFound?.Invoke();
         }
 
-        void TakeAnswer()
+        void TakeAnswer() => Take(_answer);
+
+        void Take(Sy55Voice voice)
         {
-            Original = _answer;
-            Current = _answer.Copy();
+            Original = voice;
+            Current = voice.Copy();
             ForgetEdits();
             VoiceChanged?.Invoke();
             string kind = Current.Elements == 0 ? "drum voice, no filters: choose another one" : Current.Elements + (Current.Elements == 1 ? " element" : " elements");
